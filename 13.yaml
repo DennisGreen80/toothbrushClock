@@ -1,10 +1,13 @@
+substitutions:
+  slideshow_url: "http://192.168.1.50:8123/local/slideshow"
+
 esphome:
   name: ee02-spectra6
-  min_version: 2026.8.0
+  min_version: 2026.11.0
   on_boot:
     priority: -100
     then:
-      - component.update: spectra6
+      - script.execute: christmas_slideshow
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -21,9 +24,35 @@ logger:
   hardware_uart: USB_SERIAL_JTAG
   level: INFO
 
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+ota:
+  - platform: esphome
+    password: !secret ee02_ota_password
+
+http_request:
+  timeout: 15s
+
 spi:
   clk_pin: GPIO7
   mosi_pin: GPIO9
+
+image:
+  - platform: online_image
+    id: slideshow_picture
+    url: "${slideshow_url}/christmas.png"
+    format: PNG
+    type: RGB111
+    resize: 1200x1600
+    update_interval: never
+    on_download_finished:
+      - component.update: spectra6
+    on_error:
+      - logger.log:
+          level: WARN
+          format: "Slideshow image download failed; leaving the display unchanged."
 
 display:
   - platform: epaper_spi
@@ -43,19 +72,30 @@ display:
     update_interval: never
     lambda: |-
       it.fill(Color::WHITE);
+      it.image(it.get_width() / 2, it.get_height() / 2,
+               id(slideshow_picture), ImageAlign::CENTER);
 
-      const Color palette[] = {
-        Color::BLACK, Color(255, 0, 0), Color(0, 255, 0),
-        Color(0, 0, 255), Color(255, 255, 0), Color::WHITE
-      };
-      const int width = it.get_width();
-      const int height = it.get_height();
-      const int cell_w = width / 3;
-      const int cell_h = height / 2;
-
-      for (int i = 0; i < 6; i++) {
-        const int x = (i % 3) * cell_w + 24;
-        const int y = (i / 3) * cell_h + 24;
-        it.filled_rectangle(x, y, cell_w - 48, cell_h - 48, palette[i]);
-        it.rectangle(x, y, cell_w - 48, cell_h - 48, Color::BLACK);
-      }
+script:
+  - id: christmas_slideshow
+    then:
+      - while:
+          condition:
+            lambda: 'return true;'
+          then:
+            - wait_until:
+                condition:
+                  wifi.connected:
+            - online_image.set_url:
+                id: slideshow_picture
+                url: !lambda |-
+                  static const char *const urls[] = {
+                    "${slideshow_url}/christmas.png",
+                    "${slideshow_url}/winter-village.png",
+                    "${slideshow_url}/christmas-wreath.png",
+                  };
+                  static size_t next = 0;
+                  const char *url = urls[next];
+                  next = (next + 1) % (sizeof(urls) / sizeof(urls[0]));
+                  return std::string(url);
+                update: true
+            - delay: 12h
