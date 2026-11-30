@@ -1,0 +1,61 @@
+esphome:
+  name: ee02-spectra6
+  min_version: 2026.8.0
+  on_boot:
+    priority: -100
+    then:
+      - component.update: spectra6
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+  ignore_not_found: false
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: INFO
+
+spi:
+  clk_pin: GPIO7
+  mosi_pin: GPIO9
+
+display:
+  - platform: epaper_spi
+    id: spectra6
+    model: T133A01
+    dimensions:
+      width: 1200
+      height: 1600
+    cs_pin: GPIO44
+    cs1_pin: GPIO41
+    dc_pin: GPIO10
+    reset_pin: GPIO38
+    busy_pin:
+      number: GPIO4
+      inverted: true
+    enable_pin: GPIO43
+    update_interval: never
+    lambda: |-
+      it.fill(Color::WHITE);
+
+      const Color palette[] = {
+        Color::BLACK, Color(255, 0, 0), Color(0, 255, 0),
+        Color(0, 0, 255), Color(255, 255, 0), Color::WHITE
+      };
+      const int width = it.get_width();
+      const int height = it.get_height();
+      const int cell_w = width / 3;
+      const int cell_h = height / 2;
+
+      for (int i = 0; i < 6; i++) {
+        const int x = (i % 3) * cell_w + 24;
+        const int y = (i / 3) * cell_h + 24;
+        it.filled_rectangle(x, y, cell_w - 48, cell_h - 48, palette[i]);
+        it.rectangle(x, y, cell_w - 48, cell_h - 48, Color::BLACK);
+      }
