@@ -2014,9 +2014,27 @@ void on_layout_changed()
 
 void show_screen(lv_obj_t *scr) { lv_screen_load_anim(scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 220, 0, false); }
 
+struct DateLabels {
+    const char *title;
+    const char *day;
+    const char *month;
+    const char *year;
+};
+
+const DateLabels &date_labels(brush_lang_t lang)
+{
+    static const DateLabels labels[BRUSH_LANG_COUNT] = {
+        {"Date", "Day", "Month", "Year"},
+        {"Dato", "Dag", "Måned", "År"},
+    };
+    const unsigned index = (unsigned)lang < BRUSH_LANG_COUNT ? (unsigned)lang : BRUSH_LANG_EN;
+    return labels[index];
+}
+
 void refresh_settings()
 {
     const brush_strings_t *t = brush_strings(s_set_values.lang);
+    const DateLabels &dates = date_labels(s_set_values.lang);
     char buf[8];
     snprintf(buf, sizeof(buf), "%02d:%02d", s_set_hour, s_set_minute);
     seg_set_text(s_set_digits, buf);
@@ -2039,17 +2057,18 @@ void refresh_settings()
     lv_label_set_text(s_flags_label, s_set_values.flags_date == s_set_today ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
     lv_label_set_text_fmt(s_duration_label, "%s %d:%02d", LV_SYMBOL_BELL, s_set_values.duration_s / 60,
                           s_set_values.duration_s % 60);
-    lv_label_set_text(s_date_menu_label, t->date);
+    lv_label_set_text(s_date_menu_label, dates.title);
     lv_label_set_text(s_ok_label, t->ok);
 }
 
 void refresh_date_settings()
 {
+    const DateLabels &dates = date_labels(s_set_values.lang);
     const brush_strings_t *t = brush_strings(s_set_values.lang);
-    lv_label_set_text(s_date_title, t->date);
-    lv_label_set_text(s_date_day_label, t->day);
-    lv_label_set_text(s_date_month_label, t->month);
-    lv_label_set_text(s_date_year_label, t->year);
+    lv_label_set_text(s_date_title, dates.title);
+    lv_label_set_text(s_date_day_label, dates.day);
+    lv_label_set_text(s_date_month_label, dates.month);
+    lv_label_set_text(s_date_year_label, dates.year);
     lv_label_set_text_fmt(s_date_day_value, "%02d", s_set_day);
     lv_label_set_text_fmt(s_date_month_value, "%02d", s_set_month);
     lv_label_set_text_fmt(s_date_year_value, "%04d", s_set_year);
