@@ -53,4 +53,4 @@ void app_open_settings();
 void app_change_clock_face(bool next);
 // Applies a brightness (percent) right away while it is being chosen in settings.
 void app_preview_brightness(uint8_t percent);
-void app_settings_done(int hour, int minute, bool time_changed, const UiSettings &settings);
+void app_settings_done(const struct tm &selected_time, bool date_changed, bool time_changed, const UiSettings &settings);

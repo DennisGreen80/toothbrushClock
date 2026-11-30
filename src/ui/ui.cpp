@@ -240,14 +240,19 @@ Card s_cards[BRUSH_MAX_TIMERS];
 
 // Settings screen
 lv_obj_t *s_settings_scr = nullptr;
+lv_obj_t *s_date_scr = nullptr;
 lv_obj_t *s_set_digits = nullptr;
 lv_obj_t *s_mode_label = nullptr;
 lv_obj_t *s_sound_label = nullptr;
 lv_obj_t *s_bright_label = nullptr;
 int s_set_hour = 0;
 int s_set_minute = 0;
+int s_set_day = 1;
+int s_set_month = 1;
+int s_set_year = 2024;
 uint32_t s_set_today = 0; // date key when settings opened (the flags toggle is for that day)
 bool s_time_changed = false;
+bool s_date_changed = false;
 UiSettings s_set_values = {false, true, BRUSH_LANG_EN, CLOCK_FACE_CLASSIC, 100, true, 120};
 constexpr uint16_t kDurations[] = {120, 100, 60, 40}; // selectable brushing times (seconds)
 lv_obj_t *s_set_title = nullptr;
@@ -257,6 +262,15 @@ lv_obj_t *s_font_label = nullptr;
 lv_obj_t *s_flags_label = nullptr;
 lv_obj_t *s_duration_label = nullptr;
 lv_obj_t *s_ok_label = nullptr;
+lv_obj_t *s_date_title = nullptr;
+lv_obj_t *s_date_day_label = nullptr;
+lv_obj_t *s_date_month_label = nullptr;
+lv_obj_t *s_date_year_label = nullptr;
+lv_obj_t *s_date_day_value = nullptr;
+lv_obj_t *s_date_month_value = nullptr;
+lv_obj_t *s_date_year_value = nullptr;
+lv_obj_t *s_date_done_label = nullptr;
+lv_obj_t *s_date_menu_label = nullptr;
 
 lv_opa_t to_opa(float o)
 {
@@ -2025,13 +2039,67 @@ void refresh_settings()
     lv_label_set_text(s_flags_label, s_set_values.flags_date == s_set_today ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
     lv_label_set_text_fmt(s_duration_label, "%s %d:%02d", LV_SYMBOL_BELL, s_set_values.duration_s / 60,
                           s_set_values.duration_s % 60);
+    lv_label_set_text(s_date_menu_label, t->date);
     lv_label_set_text(s_ok_label, t->ok);
+}
+
+void refresh_date_settings()
+{
+    const brush_strings_t *t = brush_strings(s_set_values.lang);
+    lv_label_set_text(s_date_title, t->date);
+    lv_label_set_text(s_date_day_label, t->day);
+    lv_label_set_text(s_date_month_label, t->month);
+    lv_label_set_text(s_date_year_label, t->year);
+    lv_label_set_text_fmt(s_date_day_value, "%02d", s_set_day);
+    lv_label_set_text_fmt(s_date_month_value, "%02d", s_set_month);
+    lv_label_set_text_fmt(s_date_year_value, "%04d", s_set_year);
+    lv_label_set_text(s_date_done_label, t->ok);
 }
 
 enum SettingsAction : intptr_t {
     HOUR_UP, HOUR_DOWN, MIN_UP, MIN_DOWN, TOGGLE_MODE, TOGGLE_SOUND, TOGGLE_BRIGHTNESS, TOGGLE_FACE, TOGGLE_FONT,
-    TOGGLE_FLAGS, TOGGLE_DURATION, TOGGLE_LANG, DONE,
+    TOGGLE_FLAGS, TOGGLE_DURATION, TOGGLE_LANG, EDIT_DATE, DATE_DAY_UP, DATE_DAY_DOWN, DATE_MONTH_UP, DATE_MONTH_DOWN,
+    DATE_YEAR_UP, DATE_YEAR_DOWN, DATE_BACK, DONE,
 };
+
+int days_in_month(int year, int month)
+{
+    static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    return month == 2 && leap ? 29 : days[month - 1];
+}
+
+void clamp_selected_day()
+{
+    const int max_day = days_in_month(s_set_year, s_set_month);
+    if (s_set_day > max_day) {
+        s_set_day = max_day;
+    }
+}
+
+void update_selected_today()
+{
+    s_set_today = (uint32_t)s_set_year * 10000u + (uint32_t)s_set_month * 100u + (uint32_t)s_set_day;
+}
+
+void step_selected_day(int delta)
+{
+    s_set_day += delta;
+    if (s_set_day > days_in_month(s_set_year, s_set_month)) {
+        s_set_day = 1;
+        if (++s_set_month > 12) {
+            s_set_month = 1;
+            s_set_year = s_set_year >= 2099 ? 2024 : s_set_year + 1;
+        }
+    } else if (s_set_day < 1) {
+        if (--s_set_month < 1) {
+            s_set_month = 12;
+            s_set_year = s_set_year <= 2024 ? 2099 : s_set_year - 1;
+        }
+        s_set_day = days_in_month(s_set_year, s_set_month);
+    }
+    update_selected_today();
+}
 
 void settings_event_cb(lv_event_t *e)
 {
@@ -2041,6 +2109,46 @@ void settings_event_cb(lv_event_t *e)
     case HOUR_DOWN: s_set_hour = (s_set_hour + 23) % 24; s_time_changed = true; break;
     case MIN_UP: s_set_minute = (s_set_minute + 1) % 60; s_time_changed = true; break;
     case MIN_DOWN: s_set_minute = (s_set_minute + 59) % 60; s_time_changed = true; break;
+    case EDIT_DATE:
+        refresh_date_settings();
+        show_screen(s_date_scr);
+        return;
+    case DATE_DAY_UP: step_selected_day(1); s_date_changed = true; break;
+    case DATE_DAY_DOWN: step_selected_day(-1); s_date_changed = true; break;
+    case DATE_MONTH_UP:
+        if (++s_set_month > 12) {
+            s_set_month = 1;
+            s_set_year = s_set_year >= 2099 ? 2024 : s_set_year + 1;
+        }
+        clamp_selected_day();
+        update_selected_today();
+        s_date_changed = true;
+        break;
+    case DATE_MONTH_DOWN:
+        if (--s_set_month < 1) {
+            s_set_month = 12;
+            s_set_year = s_set_year <= 2024 ? 2099 : s_set_year - 1;
+        }
+        clamp_selected_day();
+        update_selected_today();
+        s_date_changed = true;
+        break;
+    case DATE_YEAR_UP:
+        s_set_year = s_set_year >= 2099 ? 2024 : s_set_year + 1;
+        clamp_selected_day();
+        update_selected_today();
+        s_date_changed = true;
+        break;
+    case DATE_YEAR_DOWN:
+        s_set_year = s_set_year <= 2024 ? 2099 : s_set_year - 1;
+        clamp_selected_day();
+        update_selected_today();
+        s_date_changed = true;
+        break;
+    case DATE_BACK:
+        refresh_settings();
+        show_screen(s_settings_scr);
+        return;
     case TOGGLE_MODE: s_set_values.count_up = !s_set_values.count_up; break;
     case TOGGLE_SOUND: s_set_values.sound = !s_set_values.sound; break;
     case TOGGLE_BRIGHTNESS:
@@ -2063,11 +2171,23 @@ void settings_event_cb(lv_event_t *e)
         break;
     case TOGGLE_LANG: s_set_values.lang = (brush_lang_t)((s_set_values.lang + 1) % BRUSH_LANG_COUNT); break;
     case DONE:
-        app_settings_done(s_set_hour, s_set_minute, s_time_changed, s_set_values);
+        {
+            struct tm selected_time = {};
+            selected_time.tm_year = s_set_year - 1900;
+            selected_time.tm_mon = s_set_month - 1;
+            selected_time.tm_mday = s_set_day;
+            selected_time.tm_hour = s_set_hour;
+            selected_time.tm_min = s_set_minute;
+            app_settings_done(selected_time, s_date_changed, s_time_changed, s_set_values);
+        }
         show_screen(s_main_scr);
         return;
     }
-    refresh_settings();
+    if (lv_screen_active() == s_date_scr) {
+        refresh_date_settings();
+    } else {
+        refresh_settings();
+    }
 }
 
 lv_obj_t *make_button(lv_obj_t *parent, lv_coord_t w, lv_coord_t h, uint32_t bg, SettingsAction action,
@@ -2139,20 +2259,19 @@ void build_settings()
     s_bright_label = make_label(bright, &tb_font_20, COLOR_TEXT, "");
     lv_obj_center(s_bright_label);
 
-    // Face | custom fonts ("Aa ✓") | birthday flags (small Dannebrog + ✓). The widest face label,
-    // "Urskive: Flower Power", is 226 px; the row spans the 386 px chord at its bottom edge.
-    lv_obj_t *face = make_button(s_settings_scr, 236, 44, COLOR_SURFACE, TOGGLE_FACE, false);
-    lv_obj_set_pos(face, 47, 338);
-    s_face_label = make_label(face, &tb_font_20, COLOR_TEXT, "");
+    // Face | custom fonts | birthday flags | date selector.
+    lv_obj_t *face = make_button(s_settings_scr, 220, 44, COLOR_SURFACE, TOGGLE_FACE, false);
+    lv_obj_set_pos(face, 32, 338);
+    s_face_label = make_label(face, &tb_font_14, COLOR_TEXT, "");
     lv_obj_center(s_face_label);
 
-    lv_obj_t *font = make_button(s_settings_scr, 69, 44, COLOR_SURFACE, TOGGLE_FONT, false);
-    lv_obj_set_pos(font, 289, 338);
-    s_font_label = make_label(font, &tb_font_20, COLOR_TEXT, "");
+    lv_obj_t *font = make_button(s_settings_scr, 50, 44, COLOR_SURFACE, TOGGLE_FONT, false);
+    lv_obj_set_pos(font, 259, 338);
+    s_font_label = make_label(font, &tb_font_14, COLOR_TEXT, "");
     lv_obj_center(s_font_label);
 
-    lv_obj_t *flags = make_button(s_settings_scr, 69, 44, COLOR_SURFACE, TOGGLE_FLAGS, false);
-    lv_obj_set_pos(flags, 364, 338);
+    lv_obj_t *flags = make_button(s_settings_scr, 50, 44, COLOR_SURFACE, TOGGLE_FLAGS, false);
+    lv_obj_set_pos(flags, 316, 338);
     lv_obj_t *dannebrog = lv_obj_create(flags);
     lv_obj_remove_style_all(dannebrog);
     lv_obj_set_clickable(dannebrog, false);
@@ -2173,7 +2292,12 @@ void build_settings()
         lv_obj_set_style_bg_color(white, lv_color_white(), 0);
     }
     s_flags_label = make_label(flags, &tb_font_20, COLOR_TEXT, "");
-    lv_obj_align(s_flags_label, LV_ALIGN_LEFT_MID, 39, 0);
+    lv_obj_align(s_flags_label, LV_ALIGN_LEFT_MID, 35, 0);
+
+    lv_obj_t *date = make_button(s_settings_scr, 75, 44, COLOR_SURFACE, EDIT_DATE, false);
+    lv_obj_set_pos(date, 373, 338);
+    s_date_menu_label = make_label(date, &tb_font_14, COLOR_TEXT, "");
+    lv_obj_center(s_date_menu_label);
 
     // Brushing time | language | done; narrower buttons so the row fits inside the round screen.
     lv_obj_t *duration = make_button(s_settings_scr, 90, 44, COLOR_SURFACE, TOGGLE_DURATION, false);
@@ -2190,6 +2314,46 @@ void build_settings()
     lv_obj_set_pos(done, 291, 390);
     s_ok_label = make_label(done, &tb_font_20, 0xFFFFFF, "");
     lv_obj_center(s_ok_label);
+
+    s_date_scr = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(s_date_scr, lv_color_black(), 0);
+    lv_obj_set_scrollable(s_date_scr, false);
+    s_date_title = make_label(s_date_scr, &tb_font_20, COLOR_MUTED, "");
+    lv_obj_align(s_date_title, LV_ALIGN_TOP_MID, 0, 48);
+
+    const struct {
+        lv_coord_t cx;
+        SettingsAction up, down;
+        lv_obj_t **heading, **value;
+    } date_columns[] = {
+        {105, DATE_DAY_UP, DATE_DAY_DOWN, &s_date_day_label, &s_date_day_value},
+        {240, DATE_MONTH_UP, DATE_MONTH_DOWN, &s_date_month_label, &s_date_month_value},
+        {375, DATE_YEAR_UP, DATE_YEAR_DOWN, &s_date_year_label, &s_date_year_value},
+    };
+    for (const auto &column : date_columns) {
+        lv_obj_t *heading = make_label(s_date_scr, &tb_font_14, COLOR_MUTED, "");
+        lv_obj_set_width(heading, 112);
+        lv_obj_set_pos(heading, column.cx - 56, 122);
+        *column.heading = heading;
+
+        lv_obj_t *up = make_button(s_date_scr, 72, 44, COLOR_SURFACE, column.up, true);
+        lv_obj_set_pos(up, column.cx - 36, 152);
+        lv_obj_center(make_label(up, &tb_font_20, COLOR_TEXT, LV_SYMBOL_UP));
+
+        lv_obj_t *value = make_label(s_date_scr, &tb_font_28, COLOR_TEXT, "");
+        lv_obj_set_width(value, 112);
+        lv_obj_set_pos(value, column.cx - 56, 218);
+        *column.value = value;
+
+        lv_obj_t *down = make_button(s_date_scr, 72, 44, COLOR_SURFACE, column.down, true);
+        lv_obj_set_pos(down, column.cx - 36, 276);
+        lv_obj_center(make_label(down, &tb_font_20, COLOR_TEXT, LV_SYMBOL_DOWN));
+    }
+
+    lv_obj_t *date_done = make_button(s_date_scr, 110, 44, 0x1F8A4C, DATE_BACK, false);
+    lv_obj_set_pos(date_done, 185, 366);
+    s_date_done_label = make_label(date_done, &tb_font_20, 0xFFFFFF, "");
+    lv_obj_center(s_date_done_label);
 }
 
 // ---- Christmas countdown screen (swipe up from the idle clock, swipe down to return) -------
@@ -2608,8 +2772,12 @@ void ui_open_settings(const struct tm *local_time, const UiSettings &settings)
 {
     s_set_hour = local_time->tm_hour;
     s_set_minute = local_time->tm_min;
+    s_set_day = local_time->tm_mday;
+    s_set_month = local_time->tm_mon + 1;
+    s_set_year = local_time->tm_year + 1900;
     s_set_today = ui_date_key(*local_time);
     s_time_changed = false;
+    s_date_changed = false;
     s_set_values = settings;
     refresh_settings();
     show_screen(s_settings_scr);

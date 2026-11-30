@@ -387,14 +387,21 @@ void app_preview_brightness(uint8_t percent)
     s_settings.brightness = percent; // saved together with the rest when settings close
 }
 
-void app_settings_done(int hour, int minute, bool time_changed, const UiSettings &settings)
+void app_settings_done(const struct tm &selected_time, bool date_changed, bool time_changed, const UiSettings &settings)
 {
-    if (time_changed) {
+    if (date_changed || time_changed) {
         struct tm t;
         get_local_time(&t, nullptr);
-        t.tm_hour = hour;
-        t.tm_min = minute;
-        t.tm_sec = 0;
+        if (date_changed) {
+            t.tm_year = selected_time.tm_year;
+            t.tm_mon = selected_time.tm_mon;
+            t.tm_mday = selected_time.tm_mday;
+        }
+        if (time_changed) {
+            t.tm_hour = selected_time.tm_hour;
+            t.tm_min = selected_time.tm_min;
+            t.tm_sec = 0;
+        }
         t.tm_isdst = -1;
         mktime(&t);
         set_system_time(t);
