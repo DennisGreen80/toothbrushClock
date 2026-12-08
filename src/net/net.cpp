@@ -33,31 +33,29 @@
 #define OTA_TOKEN ""
 #endif
 
-namespace {
+static constexpr const char *TAG = "net";
+static constexpr const char *DEFAULT_HOSTNAME = "toothbrush";
+static constexpr uint64_t RECONNECT_DELAY_US = 5 * 1000 * 1000;
+static constexpr size_t OTA_CHUNK = 4096;
 
-constexpr const char *TAG = "net";
-constexpr const char *DEFAULT_HOSTNAME = "toothbrush";
-constexpr uint64_t RECONNECT_DELAY_US = 5 * 1000 * 1000;
-constexpr size_t OTA_CHUNK = 4096;
+static std::atomic<uint8_t> s_state{NET_OTA_IDLE};
+static std::atomic<uint8_t> s_percent{0};
+static std::atomic<bool> s_busy{false};
+static esp_timer_handle_t s_reconnect_timer = nullptr;
+static httpd_handle_t s_server = nullptr;
+static std::atomic<bool> s_enabled{false};
+static bool s_initialised = false, s_mdns_ready = false;
 
-std::atomic<uint8_t> s_state{NET_OTA_IDLE};
-std::atomic<uint8_t> s_percent{0};
-std::atomic<bool> s_busy{false};
-esp_timer_handle_t s_reconnect_timer = nullptr;
-httpd_handle_t s_server = nullptr;
-std::atomic<bool> s_enabled{false};
-bool s_initialised = false, s_mdns_ready = false;
+static const char *hostname() { return WIFI_HOSTNAME[0] ? WIFI_HOSTNAME : DEFAULT_HOSTNAME; }
 
-const char *hostname() { return WIFI_HOSTNAME[0] ? WIFI_HOSTNAME : DEFAULT_HOSTNAME; }
-
-esp_err_t reply(httpd_req_t *req, const char *status, const char *text)
+static esp_err_t reply(httpd_req_t *req, const char *status, const char *text)
 {
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, "text/plain");
     return httpd_resp_sendstr(req, text);
 }
 
-esp_err_t info_handler(httpd_req_t *req)
+static esp_err_t info_handler(httpd_req_t *req)
 {
     const esp_app_desc_t *app = esp_app_get_description();
     const esp_partition_t *running = esp_ota_get_running_partition();
@@ -68,7 +66,7 @@ esp_err_t info_handler(httpd_req_t *req)
     return reply(req, "200 OK", text);
 }
 
-esp_err_t fail(httpd_req_t *req, esp_ota_handle_t handle, const char *status, const char *text)
+static esp_err_t fail(httpd_req_t *req, esp_ota_handle_t handle, const char *status, const char *text)
 {
     if (handle) {
         esp_ota_abort(handle);
@@ -79,7 +77,7 @@ esp_err_t fail(httpd_req_t *req, esp_ota_handle_t handle, const char *status, co
     return reply(req, status, text);
 }
 
-esp_err_t ota_handler(httpd_req_t *req)
+static esp_err_t ota_handler(httpd_req_t *req)
 {
     if (!OTA_TOKEN[0]) {
         return reply(req, "403 Forbidden", "OTA disabled: set OTA_TOKEN in wifi_config.h\n");
@@ -149,7 +147,7 @@ esp_err_t ota_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-void start_services()
+static void start_services()
 {
     if (s_server) {
         return;
@@ -177,14 +175,14 @@ void start_services()
     httpd_register_uri_handler(s_server, &ota);
 }
 
-void reconnect(void *)
+static void reconnect(void *)
 {
     if (s_enabled) {
         esp_wifi_connect();
     }
 }
 
-void on_event(void *, esp_event_base_t base, int32_t id, void *data)
+static void on_event(void *, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
@@ -202,7 +200,7 @@ void on_event(void *, esp_event_base_t base, int32_t id, void *data)
 }
 
 // One-time stack setup, done the first time Wi-Fi is switched on.
-bool init_stack()
+static bool init_stack()
 {
     if (s_initialised) {
         return true;
@@ -240,7 +238,6 @@ bool init_stack()
     return true;
 }
 
-} // namespace
 
 bool net_configured() { return WIFI_SSID[0] != '\0'; }
 
