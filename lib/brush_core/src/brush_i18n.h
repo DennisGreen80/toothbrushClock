@@ -50,6 +50,8 @@ typedef struct {
     const char *flow;
     const char *total;
     const char *shower_hint;
+    const char *updating;      /* firmware update in progress (OTA) */
+    const char *update_failed;
     const char *ok;
     const char *days_to_december;  /* "dage til december" (after the number) */
     const char *day_to_december;   /* singular: "1 dag til december" */
