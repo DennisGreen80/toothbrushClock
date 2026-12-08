@@ -3,6 +3,7 @@
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "board/pins.h"
@@ -74,6 +75,16 @@ const FacePalette kFacePalettes[CLOCK_FACE_COUNT] = {
     {0xF4EBD7, 0xE9C99A, 0x9DBFA6, 0x2E5E43, 0xD93A3A, CHRISTMAS_HINT_TOP, 0x163A2A, 0x0E2A1D, RIM_STITCH, 0},      // woven heart
     {0xB3122E, 0x2E8B57, 0xC46B7D, 0xF7C5CF, CANDY_RED, CHRISTMAS_HINT_TOP, 0xFFF3E8, CANDY_RED, RIM_CANDY,
      0x8A2A3A},                                                                                                  // candy cane
+    {0xFFF1D6, 0xFFD18A, 0xE8BFA9, 0x5B3334, 0xFFD18A, 344, 0x361F2A, 0xA65B42, RIM_PLAIN, 0}, // gingerbread
+    {0xF3F9FF, 0xB9DFFA, 0x91B4D4, 0x213F65, 0xFFD88A, 344, 0x101F3B, 0x31507B, RIM_PLAIN, 0}, // sleigh
+    {0xFFF7DC, 0xFFDA8B, 0xA9CBB4, 0x2F5942, 0xFFDA8B, 344, 0x103B2C, 0x40724F, RIM_PLAIN, 0}, // tree
+    {0xE3FBFF, 0x78E5DE, 0x98B7DB, 0x244B6E, 0x65D8F5, 344, 0x101D3B, 0x38618E, RIM_PLAIN, 0}, // space party
+    {0x8F275F, 0x6B3D80, 0x9A628F, 0xE3C6E8, 0xC9933E, 344, 0xFFF0FA, 0xC49AD9, RIM_PLAIN, 0x702654}, // fairytale
+    {0xF4FAFF, 0xC6E1F0, 0xA8C5D8, 0x25465B, 0xDDECF6, 344, 0x10283B, 0x63849B, RIM_PLAIN, 0}, // snowy tree
+    {0x1F4F27, 0xB0242F, 0x3F6B3A, 0xB9DB92, 0xC8323F, 344, 0x8CC45A, 0x5E9A3E, RIM_PLAIN, 0x1F4A26}, // snowman
+    {0x4A3627, 0x8E3B2E, 0x5F5E40, 0xA9AF80, 0x8E3B2E, 344, 0xC3C79A, 0x7E8656, RIM_PLAIN, 0x4A3627}, // snowmen
+    {0xFFF4DF, 0xFFD9A0, 0xF0D2B0, 0x5E3A20, 0xD3263A, 344, 0x8B5A34, 0x4E301B, RIM_PLAIN, 0},        // rustic
+    {0x221E1B, 0xB3122E, 0x7A6F66, 0xE3DDD2, 0xC8102E, 344, 0xFBF8F1, 0xB9B2A4, RIM_PLAIN, 0x2A2522}, // carol
 };
 const FacePalette *s_palette = &kFacePalettes[CLOCK_FACE_CLASSIC]; // current face
 
@@ -89,7 +100,17 @@ FaceFonts face_fonts(ClockFace face, bool enabled)
         case CLOCK_FACE_CHRISTMAS:
         case CLOCK_FACE_HEART: return {&tb_font_berkshire_clock, &tb_font_berkshire_28};
         case CLOCK_FACE_REINDEER: return {&tb_font_cinzel_clock, &tb_font_cinzel_28};
-        case CLOCK_FACE_CANDY: return {&tb_font_fredoka_clock, &tb_font_fredoka_28};
+        case CLOCK_FACE_CANDY:
+        case CLOCK_FACE_GINGERBREAD:
+        case CLOCK_FACE_TREE:
+        case CLOCK_FACE_SNOW_TREE:
+        case CLOCK_FACE_SPACE_PARTY: return {&tb_font_fredoka_clock, &tb_font_fredoka_28};
+        case CLOCK_FACE_SLEIGH:
+        case CLOCK_FACE_FAIRYTALE: return {&tb_font_cinzel_clock, &tb_font_cinzel_28};
+        case CLOCK_FACE_SNOWMAN: return {&tb_font_mountains_clock, &tb_font_mountains_28};
+        case CLOCK_FACE_SNOWMEN: return {&tb_font_kalam_clock, &tb_font_kalam_28};
+        case CLOCK_FACE_RUSTIC: return {&tb_font_alfa_clock, &tb_font_alfa_28};
+        case CLOCK_FACE_CAROL: return {&tb_font_playfair_clock, &tb_font_playfair_28};
         default: break;
         }
     }
@@ -205,6 +226,8 @@ lv_opa_t s_christmas_opa = LV_OPA_TRANSP;
 lv_obj_t *s_extra_backdrop = nullptr;
 lv_opa_t s_extra_opa = LV_OPA_TRANSP;
 ClockFace s_extra_face = CLOCK_FACE_NINETIES;
+uint32_t s_festive_ms = 0;
+int s_festive_second = 0;
 lv_opa_t s_candy_opa = LV_OPA_TRANSP; // candy-cane striped seconds ring
 lv_obj_t *s_timer_bg = nullptr;       // simplified face dial behind the timer rings
 lv_opa_t s_timer_bg_opa = LV_OPA_TRANSP;
@@ -271,6 +294,20 @@ lv_obj_t *s_date_month_value = nullptr;
 lv_obj_t *s_date_year_value = nullptr;
 lv_obj_t *s_date_done_label = nullptr;
 lv_obj_t *s_date_menu_label = nullptr;
+constexpr int THEME_ROWS = 3;
+lv_obj_t *s_themes_scr = nullptr;
+lv_obj_t *s_themes_title = nullptr;
+lv_obj_t *s_themes_hint = nullptr;
+lv_obj_t *s_themes_done = nullptr;
+lv_obj_t *s_themes_prev = nullptr;
+lv_obj_t *s_themes_next = nullptr;
+struct ThemeRow {
+    lv_obj_t *buttons[4];
+    lv_obj_t *name;
+    lv_obj_t *enabled;
+};
+ThemeRow s_theme_rows[THEME_ROWS] = {};
+int s_theme_page = 0;
 
 lv_opa_t to_opa(float o)
 {
@@ -452,11 +489,12 @@ lv_obj_t *make_arc(lv_obj_t *parent)
 // Taps and swipes on the idle clock are told apart on release by how far the finger moved, so a
 // slow swipe never falls through as a tap (which would start a timer).
 constexpr lv_coord_t TAP_SLOP = 24;  // max movement for a tap or long press
-constexpr lv_coord_t SWIPE_MIN = 40; // min travel for a swipe (sideways: face, up: Christmas countdown)
+constexpr lv_coord_t SWIPE_MIN = 40; // sideways: face; up: countdown; down: shower
 lv_point_t s_press_start = {0, 0};
 bool s_press_moved = false, s_press_long = false;
 
 void open_countdown(); // countdown screen, see below
+void open_shower();
 
 void idle_event_cb(lv_event_t *e)
 {
@@ -495,6 +533,8 @@ void idle_event_cb(lv_event_t *e)
         app_change_clock_face(dx < 0);
     } else if (-dy >= SWIPE_MIN && LV_ABS(dy) > LV_ABS(dx)) {
         open_countdown();
+    } else if (dy >= SWIPE_MIN && LV_ABS(dy) > LV_ABS(dx)) {
+        open_shower();
     } else if (!s_press_moved) {
         app_start_timer();
     }
@@ -565,13 +605,11 @@ void draw_seconds_ring(lv_event_t *e)
 }
 
 // Mirrors synthBackdrop() in preview/sim.js.
-void draw_synth_backdrop(lv_event_t *e)
+void paint_synth(lv_layer_t *ctx, const lv_area_t &box, lv_opa_t opa, lv_color_t grid)
 {
-    lv_layer_t *ctx = lv_event_get_layer(e);
-    const lv_area_t box = obj_coords(s_synth_backdrop);
     lv_draw_rect_dsc_t rect;
     lv_draw_rect_dsc_init(&rect);
-    rect.bg_opa = s_synth_opa;
+    rect.bg_opa = opa;
     const auto fill = [&](int x, int y, int w, int h, lv_color_t color, lv_coord_t radius) {
         rect.bg_color = color;
         rect.radius = radius;
@@ -581,7 +619,7 @@ void draw_synth_backdrop(lv_event_t *e)
     };
     lv_draw_line_dsc_t dsc;
     lv_draw_line_dsc_init(&dsc);
-    dsc.opa = s_synth_opa;
+    dsc.opa = opa;
     const auto line = [&](int x, int y, int end_x, int end_y, lv_color_t color, lv_coord_t width) {
         dsc.color = color;
         dsc.width = width;
@@ -607,34 +645,37 @@ void draw_synth_backdrop(lv_event_t *e)
     }
 
     constexpr int horizon = SYNTH_HORIZON, clip_r = 228;
-    const lv_color_t horizon_color = lv_color_mix(lv_color_hex(0xEFD4FF), s_synth_grid, LV_OPA_30);
+    const lv_color_t horizon_color = lv_color_mix(lv_color_hex(0xEFD4FF), grid, LV_OPA_30);
     for (int ray = -8; ray <= 8; ++ray) {
         const int x = ray * 11, y = horizon - 240, dx = ray * 43, dy = 148;
         // Intersect the ray with the inset circle.
         const float a = dx * dx + dy * dy, b = x * dx + y * dy;
         const float c = x * x + y * y - clip_r * clip_r;
         const float end = (sqrtf(b * b - a * c) - b) / a;
-        line(240 + x, horizon, 240 + x + lroundf(dx * end), horizon + lroundf(dy * end), s_synth_grid, 1);
+        line(240 + x, horizon, 240 + x + lroundf(dx * end), horizon + lroundf(dy * end), grid, 1);
     }
     constexpr int rows[] = {horizon, 371, 379, 391, 408, 431, 460};
     for (const int row : rows) {
         const int dy = row - 240;
         const int half = (int)sqrtf((float)(clip_r * clip_r - dy * dy));
-        line(240 - half, row, 240 + half, row, row == horizon ? horizon_color : s_synth_grid,
+        line(240 - half, row, 240 + half, row, row == horizon ? horizon_color : grid,
              row == horizon ? 2 : 1);
     }
 }
 
-// Mirrors flowerBackdrop() in preview/sim.js. Each elapsed second lights one mark.
-void draw_flower_backdrop(lv_event_t *e)
+void draw_synth_backdrop(lv_event_t *e)
 {
-    lv_layer_t *ctx = lv_event_get_layer(e);
-    const lv_area_t box = obj_coords(s_flower_backdrop);
+    paint_synth(lv_event_get_layer(e), obj_coords(s_synth_backdrop), s_synth_opa, s_synth_grid);
+}
+
+// Mirrors flowerBackdrop() in preview/sim.js. Each elapsed second lights one mark.
+void paint_flower(lv_layer_t *ctx, const lv_area_t &box, lv_opa_t opa, lv_opa_t ring_opa, int second)
+{
     const lv_point_t center = {(lv_coord_t)(box.x1 + 240), (lv_coord_t)(box.y1 + 240)};
     lv_draw_rect_dsc_t rect;
     lv_draw_rect_dsc_init(&rect);
     rect.radius = LV_RADIUS_CIRCLE;
-    rect.bg_opa = s_flower_opa;
+    rect.bg_opa = opa;
     const auto circle = [&](int x, int y, int r, uint32_t color) {
         x += box.x1;
         y += box.y1;
@@ -660,7 +701,7 @@ void draw_flower_backdrop(lv_event_t *e)
     {
         lv_draw_arc_dsc_t ribbon;
         lv_draw_arc_dsc_init(&ribbon);
-        ribbon.opa = s_flower_opa;
+        ribbon.opa = opa;
         ribbon.width = 11;
         ribbon.rounded = true;
         ribbon.color = lv_color_hex(FLOWER_PINK);
@@ -685,14 +726,14 @@ void draw_flower_backdrop(lv_event_t *e)
     circle(91, 342, 3, FLOWER_CORAL);
     circle(389, 342, 3, FLOWER_PINK);
 
-    if (s_flower_ring_opa <= LV_OPA_MIN) {
+    if (ring_opa <= LV_OPA_MIN) {
         return;
     }
-    rect.bg_opa = s_flower_ring_opa;
+    rect.bg_opa = ring_opa;
     for (int i = 0; i < FLOWER_MARKS; ++i) {
         const lv_point_t &p = s_flower_marks[i];
-        const bool current = i == s_flower_second;
-        const bool past = i < s_flower_second;
+        const bool current = i == second;
+        const bool past = i < second;
         const uint32_t color = current || past ? kFlowerRingColors[i / 15] : 0x916478;
         if (i % 5 == 0) {
             daisy(p.x, p.y, current ? 5 : 4, current ? 3 : 2, color,
@@ -704,6 +745,12 @@ void draw_flower_backdrop(lv_event_t *e)
             }
         }
     }
+}
+
+void draw_flower_backdrop(lv_event_t *e)
+{
+    paint_flower(lv_event_get_layer(e), obj_coords(s_flower_backdrop),
+                 s_flower_opa, s_flower_ring_opa, s_flower_second);
 }
 
 void update_flower_face(lv_opa_t opa, lv_opa_t ring_opa, int second)
@@ -967,13 +1014,609 @@ void draw_candy_face(const Circle &circle, const Line &line, const Poly &poly, c
     poly({pt(266, 404), pt(276, 396), pt(276, 412)}, 0xF7C5CF);
 }
 
-void draw_extra_backdrop(lv_event_t *e)
+// Full festive scenes; geometry is mirrored by festiveFace() in preview/sim.js.
+template <typename Circle, typename Line, typename Poly, typename Rect, typename Arc>
+void draw_festive_face(ClockFace face, uint32_t now_ms, int second, const Circle &circle, const Line &line,
+                       const Poly &poly, const Rect &rect, const Arc &arc)
 {
-    lv_layer_t *ctx = lv_event_get_layer(e);
-    const lv_area_t box = obj_coords(s_extra_backdrop);
+    const FacePalette &p = kFacePalettes[face];
+    circle(240, 240, 224, p.rim);
+    circle(240, 240, 221, p.bg);
+    const auto sparkle = [&](int x, int y, int r, uint32_t color) {
+        poly({pt(x, y - r), pt(x + r / 3, y), pt(x, y + r), pt(x - r / 3, y)}, color);
+        poly({pt(x - r, y), pt(x, y - r / 3), pt(x + r, y), pt(x, y + r / 3)}, color);
+    };
+    const auto flag = [&](int x, int y) {
+        line(x, y - 2, x, y + 35, 2, 0xFFD18A);
+        rect(x + 2, y, 30, 22, 1, 0xD82C44);
+        rect(x + 11, y, 4, 22, 0, 0xFFF9EF);
+        rect(x + 2, y + 9, 30, 4, 0, 0xFFF9EF);
+    };
+    const auto balloon = [&](int x, int y, uint32_t color) {
+        line(x, y + 18, x - 4, y + 53, 1, p.date);
+        circle(x, y, 15, color);
+        circle(x, y - 8, 11, color);
+        poly({pt(x, y + 15), pt(x - 4, y + 21), pt(x + 4, y + 21)}, color);
+        line(x - 6, y - 11, x - 8, y - 4, 2, 0xFFF9EF);
+    };
+    const auto cake = [&](bool fairy) {
+        const uint32_t icing = fairy ? 0xFFF8E9 : 0xCBF4FF, cake_color = fairy ? 0xE689B7 : 0x318FBA;
+        rect(194, 397, 92, 33, 7, cake_color);
+        rect(194, 389, 92, 14, 6, icing);
+        for (int x : {200, 218, 240, 262, 280}) {
+            circle(x, 402, 5, icing);
+        }
+        line(183, 433, 297, 433, 4, p.date);
+        for (int x : {220, 240, 260}) {
+            rect(x - 2, 373, 4, 17, 1, fairy ? 0xBD7FD4 : 0x74DBCC);
+            sparkle(x, 368, 5, 0xFFD276);
+        }
+        flag(134, 387);
+        flag(314, 387);
+    };
+    const auto house = [&](int x, int y, int w, int h, uint32_t color, bool ginger) {
+        rect(x, y, w, h, 3, color);
+        poly({pt(x - 5, y), pt(x + w / 2, y - h / 2), pt(x + w + 5, y)}, color);
+        line(x - 5, y, x + w / 2, y - h / 2, 5, 0xFFF1D6);
+        line(x + w / 2, y - h / 2, x + w + 5, y, 5, 0xFFF1D6);
+        rect(x + w / 2 - 6, y + h - 18, 12, 18, 3, ginger ? 0x64372F : 0xF9C878);
+        for (int wx : {x + 7, x + w - 17}) {
+            rect(wx, y + 7, 10, 12, 2, 0xFFD276);
+            line(wx + 5, y + 7, wx + 5, y + 19, 1, 0xFFF1D6);
+            line(wx, y + 13, wx + 10, y + 13, 1, 0xFFF1D6);
+        }
+        if (ginger) {
+            for (int dx = 3; dx < w; dx += 9) circle(x + dx, y + h - 2, 2, 0xFFF1D6);
+            circle(x + w / 2, y - 4, 5, 0xD84B52);
+            circle(x + w / 2, y - 4, 2, 0xFFF1D6);
+        }
+    };
+    // Five-pointed star from convex pieces: a pentagon core plus one triangle per point.
+    const auto star5 = [&](int x, int y, int r, uint32_t color) {
+        lv_point_t outer[5], inner[5];
+        for (int k = 0; k < 5; k++) {
+            const float a = 1.2566371f * k - 1.5707963f, b = a + 0.6283185f;
+            outer[k] = pt(x + r * cosf(a), y + r * sinf(a));
+            inner[k] = pt(x + r * 0.45f * cosf(b), y + r * 0.45f * sinf(b));
+        }
+        poly({inner[0], inner[1], inner[2], inner[3], inner[4]}, color);
+        for (int k = 0; k < 5; k++) {
+            poly({inner[(k + 4) % 5], outer[k], inner[k]}, color);
+        }
+    };
+    // Horizontal line clipped to the dial, `inset` px inside its edge.
+    const auto chord = [&](int y, int width, int inset, uint32_t color) {
+        const int r = 221 - inset, dy = LV_MIN(abs(y - 240) + width / 2, r);
+        const int half = (int)sqrtf((float)(r * r - dy * dy));
+        line(240 - half, y, 240 + half, y, width, color);
+    };
+    // Roman hour numeral drawn from strokes, its top facing the rim like a clock dial.
+    const auto roman = [&](int hour, int radius, int h, int width, uint32_t color) {
+        static const char *const kNumerals[] = {"XII", "I", "II", "III", "IIII", "V",
+                                                "VI", "VII", "VIII", "IX", "X", "XI"};
+        const char *text = kNumerals[hour % 12];
+        const float angle = 6.2831853f * hour / 12, c = cosf(angle), s = sinf(angle);
+        const float cx = 240 + radius * s, cy = 240 - radius * c;
+        const float narrow = h * 0.22f, wide = h * 0.62f, gap = h * 0.1f, half = h / 2.0f;
+        float total = -gap;
+        for (const char *ch = text; *ch; ch++) total += (*ch == 'I' ? narrow : wide) + gap;
+        const auto stroke = [&](float x1, float y1, float x2, float y2, int w) {
+            line(lroundf(cx + x1 * c - y1 * s), lroundf(cy + x1 * s + y1 * c),
+                 lroundf(cx + x2 * c - y2 * s), lroundf(cy + x2 * s + y2 * c), w, color);
+        };
+        float x = -total / 2;
+        for (const char *ch = text; *ch; ch++) {
+            const float w = *ch == 'I' ? narrow : wide;
+            if (*ch == 'I') {
+                stroke(x + w / 2, -half, x + w / 2, half, width);
+            } else if (*ch == 'V') {
+                stroke(x, -half, x + w / 2, half, width);
+                stroke(x + w / 2, half, x + w, -half, width);
+            } else {
+                stroke(x, -half, x + w, half, width);
+                stroke(x + w, -half, x, half, width);
+            }
+            x += w + gap;
+        }
+        stroke(-total / 2 - 2, -half, total / 2 + 2, -half, LV_MAX(1, width - 1));
+        stroke(-total / 2 - 2, half, total / 2 + 2, half, LV_MAX(1, width - 1));
+    };
+    // Pine sprig: a stem with needles angled forward on both sides.
+    const auto sprig = [&](int x1, int y1, int x2, int y2, uint32_t dark, uint32_t light) {
+        const float dx = (float)(x2 - x1), dy = (float)(y2 - y1), len = sqrtf(dx * dx + dy * dy);
+        const float ux = dx / len, uy = dy / len;
+        line(x1, y1, x2, y2, 3, dark);
+        for (int i = 0; i * 6 < (int)len - 4; i++) {
+            const float t = i * 6.0f, x = x1 + ux * t, y = y1 + uy * t;
+            const float n = 13.0f - 5.0f * t / len;
+            for (int side = -1; side <= 1; side += 2) {
+                line(lroundf(x), lroundf(y), lroundf(x + n * (ux * 0.6f - side * uy * 0.8f)),
+                     lroundf(y + n * (uy * 0.6f + side * ux * 0.8f)), 2, (i + side) % 2 ? light : dark);
+            }
+        }
+    };
+    const auto berry = [&](int x, int y, int r) {
+        circle(x, y, r, 0xC8102E);
+        circle(x - r / 3, y - r / 3, LV_MAX(1, r / 3), 0xF39AA5);
+    };
+
+    if (face == CLOCK_FACE_GINGERBREAD) {
+        arc(240, 240, 214, 2, 0, 360, 0xE8BFA9, false);
+        house(94, 102, 64, 42, 0xA95D3E, true);
+        house(200, 81, 80, 63, 0xBA724B, true);
+        house(322, 102, 64, 42, 0xA95D3E, true);
+        rect(142, 424, 196, 13, 6, 0xFFF1D6);
+        house(154, 399, 50, 30, 0xB66A44, true);
+        house(215, 392, 50, 37, 0xD08B58, true);
+        house(276, 399, 50, 30, 0xB66A44, true);
+        for (int side : {56, 414}) {
+            line(side, 184, side, 289, 7, 0xFFF1D6);
+            for (int y = 188; y < 288; y += 18) line(side - 3, y, side + 3, y + 5, 4, 0xD84B52);
+            arc(side + 9, 186, 13, 7, 180, 360, 0xFFF1D6, false);
+        }
+        for (int i = 0; i < 18; i++) {
+            const int x = 95 + (i * 67) % 290;
+            const int y = 42 + (int)((now_ms / 100 + i * 37) % 102);
+            circle(x, y, i % 3 == 0 ? 2 : 1, 0xFFF1D6);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_SLEIGH) {
+        circle(348, 76, 30, 0xE8E6CA);
+        circle(359, 68, 27, p.bg);
+        for (int i = 0; i < 17; i++) {
+            const int x = 105 + (i * 71) % 275, y = 43 + (i * 43) % 100;
+            sparkle(x, y, 2 + (int)((now_ms / 600 + i) % 3), 0xA9CDEA);
+        }
+        const int sx = 176 + (int)lroundf(45 * sinf(6.2831853f * (now_ms % 18000) / 18000));
+        // Sleigh, Santa and two reindeer fill the sky previously reserved for flags.
+        rect(sx - 43, 104, 66, 26, 9, 0xC53D51);
+        arc(sx - 9, 121, 38, 3, 15, 155, 0xFFD18A, false);
+        line(sx - 47, 133, sx + 28, 133, 3, 0xFFD18A);
+        circle(sx - 22, 94, 15, 0xC53D51);
+        circle(sx - 22, 78, 9, 0xF2C8A6);
+        circle(sx - 22, 85, 8, 0xFFF1D6);
+        poly({pt(sx - 34, 73), pt(sx - 14, 73), pt(sx - 13, 54)}, 0xD84956);
+        circle(sx - 12, 55, 4, 0xFFF1D6);
+        circle(sx + 6, 97, 16, 0x947249);
+        line(sx + 18, 108, sx + 113, 91, 1, 0xFFD18A);
+        for (int dx : {57, 105}) {
+            line(sx + dx - 14, 102, sx + dx + 6, 94, 7, 0xC79461);
+            circle(sx + dx + 9, 84, 7, 0xC79461);
+            line(sx + dx + 3, 89, sx + dx + 7, 84, 5, 0xC79461);
+            line(sx + dx - 10, 103, sx + dx - 18, 114, 2, 0xC79461);
+            line(sx + dx + 2, 98, sx + dx + 10, 109, 2, 0xC79461);
+            line(sx + dx + 7, 79, sx + dx + 3, 66, 2, 0xE9C99A);
+            line(sx + dx + 3, 73, sx + dx - 3, 70, 2, 0xE9C99A);
+            circle(sx + dx + 16, 83, 2, 0xE95358);
+        }
+        house(125, 400, 61, 31, 0x354966, false);
+        house(197, 392, 78, 39, 0x416080, false);
+        house(287, 400, 61, 31, 0x354966, false);
+        line(133, 435, 348, 435, 8, 0xDBE9F0);
+        return;
+    }
+
+    if (face == CLOCK_FACE_SNOW_TREE) {
+        circle(344, 91, 19, 0xDDECF6);
+        circle(352, 84, 18, p.bg);
+        for (const auto &tree : {lv_point_t{94, 355}, lv_point_t{382, 380}}) {
+            poly({pt(tree.x, tree.y), pt(tree.x + 27, tree.y + 74), pt(tree.x - 22, tree.y + 69)}, 0x315668);
+            poly({pt(tree.x, tree.y), pt(tree.x + 7, tree.y + 19), pt(tree.x - 6, tree.y + 19)}, 0xBCD5E3);
+        }
+        circle(240, 646, 220, 0xDDECF6);
+        line(240, 73, 240, 438, 9, 0x5C7475);
+        // Uneven, drooping boughs: each side has its own reach and height.
+        const int branches[][6] = {{240, 49, 25, 136, 33, 126}, {240, 96, 49, 192, 63, 184},
+            {240, 137, 86, 253, 82, 235}, {240, 184, 112, 311, 102, 286},
+            {240, 231, 143, 374, 125, 353}, {240, 286, 154, 430, 137, 415}};
+        for (int i = 0; i < 6; i++) {
+            const int *b = branches[i];
+            const int x = b[0], y = b[1], left = b[2], bottom = b[3], right = b[4], end = b[5];
+            poly({pt(x, y), pt(x - left, bottom), pt(x - left / 3, bottom - 21), pt(x + 4, y + 27)},
+                 i % 2 ? 0x18464B : 0x20575A);
+            poly({pt(x, y + 12), pt(x + right, end), pt(x + right / 3, end - 14), pt(x - 5, y + 33)},
+                 i % 2 ? 0x29616A : 0x24555D);
+            if (i == 0 || i >= 4) {
+                for (int j = 0; j < 6; j++) {
+                    circle(x - left + j * 5, bottom - 3 - j * 3 - j % 2,
+                           4 + j % 3, 0xE8F3FA);
+                }
+            }
+            if (i == 0 || i == 5) {
+                for (int j = 0; j < 6; j++) {
+                    circle(x + right - j * 5, end - 3 - j * 13 / 5,
+                           3 + j % 2, 0xE8F3FA);
+                }
+            }
+        }
+        circle(238, 63, 3, 0xE8F3FA);
+        circle(237, 68, 3, 0xE8F3FA);
+        circle(235, 73, 4, 0xE8F3FA);
+        circle(233, 78, 3, 0xE8F3FA);
+        for (int j = 0; j < 8; j++) {
+            circle(126 + j * 32 / 7, 405 - j * 8 / 7 - j % 2, 4 + j % 3, 0xE8F3FA);
+            circle(290 + j * 33 / 7, 396 + j * 9 / 7 - j % 2, 4 + j % 3, 0xE8F3FA);
+        }
+        const int glints[][2] = {{126, 113}, {185, 81}, {319, 128}, {375, 166},
+            {249, 92}, {217, 128}, {271, 153}, {158, 287}, {362, 285},
+            {303, 372}, {173, 389}, {255, 414}, {118, 414}, {353, 407}};
+        for (int i = 0; i < 14; i++) {
+            const int phase = (int)((now_ms / 350 + i * 11) % 8);
+            sparkle(glints[i][0], glints[i][1], 2 + (int)((now_ms / 450 + i * 3) % 4),
+                    phase < 3 ? 0xF4FAFF : 0x7DADBD);
+        }
+        for (int i = 0; i < 28; i++) {
+            const int x = 69 + (i * 79) % 343 + (int)((now_ms / 450 + i * 9) % 17) - 8;
+            const int y = i % 2 ? 45 + (int)((now_ms / 130 + i * 29) % 92)
+                                : 377 + (int)((now_ms / 170 + i * 17) % 54);
+            circle(x, y, i % 3 ? 2 : 3, 0xC6E1F0);
+        }
+        for (int j = 0; j < 29; j++) {
+            circle(143 + j * 169 / 28, 440 + j * 5 / 28 - j % 2, 5 + j % 3, 0xF4FAFF);
+        }
+        return;
+    }
+    if (face == CLOCK_FACE_TREE) {
+        rect(227, 401, 26, 37, 3, 0x91603D);
+        for (int i = 0; i < 7; i++) {
+            const int y = 43 + i * 48, half = 40 + i * 22;
+            poly({pt(240, y), pt(240 + half, y + 104), pt(240 - half, y + 104)},
+                 i % 2 ? 0x1D633E : 0x247449);
+        }
+        for (int x : {132, 348}) {
+            line(x, 62, x, 101, 1, 0xC99A52);
+            circle(x, 119, 17, x == 132 ? 0xD84956 : 0xD2A753);
+            circle(x - 5, 113, 5, x == 132 ? 0xF6B0B0 : 0xFFE1A4);
+        }
+        sparkle(240, 48, 20, 0xFFD889);
+        const int rows[] = {105, 133, 379, 402, 428};
+        for (int row = 0; row < 5; row++) {
+            const int half = row < 2 ? 44 + row * 22 : 132 + (row - 2) * 12;
+            arc(240, rows[row] - half / 2, half + 10, 1, 35, 145, 0xC99A52, false);
+            for (int i = 0; i < 12; i++) {
+                const int x = 240 - half + i * half * 2 / 11;
+                const int y = rows[row] - abs(i * 2 - 11) / 3;
+                const uint32_t colors[] = {0xFFD889, 0xEC6170, 0xA8E3D0};
+                circle(x, y, row < 2 ? 3 : 4, row * 12 + i <= second ? colors[i % 3] : 0x39644B);
+            }
+        }
+        for (int side : {77, 403}) {
+            circle(side, 279, 10, 0xD84956);
+            circle(side - 2, 276, 3, 0xF6B0B0);
+        }
+        rect(139, 408, 42, 29, 3, 0xBD3950);
+        rect(298, 405, 39, 32, 3, 0xBD8545);
+        for (int x : {159, 317}) line(x, 406, x, 437, 4, 0xFFD889);
+        return;
+    }
+
+    if (face == CLOCK_FACE_SNOWMAN) {
+        // Bright glow, lightest towards the centre and lower left.
+        circle(232, 234, 200, 0xA3D36E);
+        circle(222, 230, 168, 0xBCE08A);
+        circle(214, 226, 132, 0xD2EBA5);
+        circle(206, 224, 92, 0xE6F5C8);
+        for (int i = 0; i < 12; i++) {
+            if (i == 3 || i == 7 || i == 8) continue; // settings gear, snowman
+            const float a = 6.2831853f * i / 12;
+            circle(240 + lroundf(204 * sinf(a)), 240 - lroundf(204 * cosf(a)), i % 3 ? 3 : 5, 0x2E6B34);
+        }
+        sprig(40, 150, 92, 98, 0x2E6B34, 0x4C9A4A);
+        sprig(28, 200, 98, 140, 0x2E6B34, 0x4C9A4A);
+        sprig(32, 246, 94, 214, 0x2E6B34, 0x4C9A4A);
+        berry(70, 196, 6);
+        berry(80, 205, 5);
+        berry(66, 209, 5);
+        const float swing = sinf(6.2831853f * (now_ms % 4000) / 4000);
+        // Gold ribbon curling down to a bauble with a shine and an optional red bow.
+        const auto bauble = [&](int x, int top, int y, int r, uint32_t color, uint32_t shine, float reach, bool bow) {
+            const int dx = lroundf(swing * reach), cap = y - r - 6;
+            const int curls = LV_MAX(1, (cap - top) / 10);
+            for (int j = 0; j < curls; j++) {
+                const int cx = x + dx * j / curls, cy = top + 5 + j * (cap - top) / curls;
+                if (j % 2) {
+                    arc(cx, cy, 6, 2, 90, 270, 0xD8B45A, false);
+                } else {
+                    arc(cx, cy, 6, 2, 270, 360, 0xD8B45A, false);
+                    arc(cx, cy, 6, 2, 0, 90, 0xD8B45A, false);
+                }
+            }
+            rect(x + dx - 6, cap, 12, 8, 2, 0xD8B45A);
+            circle(x + dx, y, r, color);
+            circle(x + dx - r / 3, y - r / 3, r / 4, shine);
+            circle(x + dx - r / 2, y - r / 8, LV_MAX(1, r / 10), shine);
+            if (bow) {
+                poly({pt(x + dx - 15, cap - 6), pt(x + dx, cap + 1), pt(x + dx - 15, cap + 8)}, 0xC8323F);
+                poly({pt(x + dx + 15, cap - 6), pt(x + dx, cap + 1), pt(x + dx + 15, cap + 8)}, 0xC8323F);
+                circle(x + dx, cap + 1, 4, 0xA8202C);
+            }
+        };
+        bauble(250, 24, 60, 13, 0xC8323F, 0xF6A9B0, 3.0f, false);
+        bauble(296, 30, 86, 28, 0x4DA34A, 0xC8F0B0, 4.0f, true);
+        bauble(362, 60, 128, 30, 0xD8C7A2, 0xFFF6E2, -5.0f, true);
+        for (int i = 0; i < 5; i++) {
+            const int x[] = {150, 190, 122, 214, 176}, y[] = {80, 58, 118, 92, 128};
+            sparkle(x[i], y[i], 4 + (int)((now_ms / 400 + i * 3) % 4), 0xFFFFFF);
+        }
+        // A cheerful snowman waving both arms in the snow.
+        const int wave = lroundf(4 * sinf(6.2831853f * (now_ms % 1200) / 1200));
+        line(75, 388, 52, 348 + wave, 4, 0x7A5532);
+        line(125, 386, 155, 356 - wave, 4, 0x7A5532);
+        circle(50, 344 + wave, 9, 0xE8B83A);
+        circle(58, 337 + wave, 4, 0xE8B83A);
+        circle(158, 352 - wave, 9, 0xE8B83A);
+        circle(150, 345 - wave, 4, 0xE8B83A);
+        circle(99, 404, 40, 0xD5E8EF);
+        circle(99, 404, 38, 0xFFFFFF);
+        for (int y : {394, 412}) circle(99, y, 4, 0x2E8B3E);
+        circle(88, 482, 62, 0xF4FAF2);
+        circle(95, 340, 31, 0xD5E8EF);
+        circle(95, 340, 29, 0xFFFFFF);
+        lv_point_t hat[8];
+        for (int k = 0; k < 8; k++) {
+            const float a = 3.1415927f * (1.0f + k / 7.0f);
+            hat[k] = pt(95 + 30 * cosf(a), 330 + 30 * sinf(a));
+        }
+        poly({hat[0], hat[1], hat[2], hat[3], hat[4], hat[5], hat[6], hat[7]}, 0x2E8B3E);
+        circle(85, 312, 6, 0x4CAF50);
+        rect(65, 324, 60, 10, 5, 0xFFFFFF);
+        circle(95, 297, 9, 0xFFFFFF);
+        for (int side = -1; side <= 1; side += 2) {
+            circle(95 + side * 10, 343, 4, 0x1E2620);
+            circle(95 + side * 10 - 1, 341, 1, 0xFFFFFF);
+            circle(95 + side * 18, 352, 5, 0xF4A6A6);
+        }
+        poly({pt(95, 348), pt(111, 352), pt(95, 355)}, 0xF08A24);
+        lv_point_t mouth[8];
+        for (int k = 0; k < 8; k++) {
+            const float a = 3.1415927f * k / 7.0f;
+            mouth[k] = pt(95 + 8 * cosf(a), 356 + 8 * sinf(a));
+        }
+        poly({mouth[0], mouth[1], mouth[2], mouth[3], mouth[4], mouth[5], mouth[6], mouth[7]}, 0x5C2324);
+        circle(95, 361, 3, 0xE77B7B);
+        poly({pt(95, 372), pt(79, 363), pt(79, 381)}, 0xE8B83A);
+        poly({pt(95, 372), pt(111, 363), pt(111, 381)}, 0xE8B83A);
+        circle(95, 372, 5, 0xC9962A);
+        for (int i = 0; i < 16; i++) {
+            const int x = 80 + (i * 83) % 320 + (int)((now_ms / 500 + i * 7) % 13) - 6;
+            const int y = i % 2 ? 40 + (int)((now_ms / 140 + i * 23) % 100)
+                                : 380 + (int)((now_ms / 180 + i * 13) % 56);
+            circle(x, y, i % 3 ? 2 : 3, 0xFFFFFF);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_SNOWMEN) {
+        for (int x = 40; x <= 440; x += 30) {
+            const int edge = abs(x - 240) + 6; // stripe edge furthest from the centre
+            const int h = (int)sqrtf((float)(219 * 219 - edge * edge)) - 2;
+            line(x, 240 - h, x, 240 + h, 12, 0xCDD1A6);
+        }
+        const int stars[][2] = {{120, 110}, {180, 70}, {300, 64}, {360, 104}, {80, 180}, {400, 168}};
+        for (int i = 0; i < 6; i++) star5(stars[i][0], stars[i][1], 7, i % 2 ? 0xD9A441 : 0xC9785F);
+        const auto snowman = [&](int x, int body_y, int body_r, int head_r, uint32_t scarf, uint32_t stripe) {
+            const int head_y = body_y - body_r - head_r + 8;
+            // Twig arms raised in cheer.
+            for (int side = -1; side <= 1; side += 2) {
+                const int sx = x + side * (body_r - 4), ex = x + side * (body_r + 18);
+                line(sx, body_y - 10, ex, body_y - 34, 3, 0x6B4E33);
+                line(ex - side * 6, body_y - 27, ex - side * 2, body_y - 40, 2, 0x6B4E33);
+                line(ex - side * 6, body_y - 27, ex + side * 6, body_y - 32, 2, 0x6B4E33);
+            }
+            circle(x, body_y, body_r + 2, 0xCBBF9F);
+            circle(x, body_y, body_r, 0xF4ECD6);
+            circle(x, head_y, head_r + 2, 0xCBBF9F);
+            circle(x, head_y, head_r, 0xF7F0DD);
+            for (int side = -1; side <= 1; side += 2) {
+                circle(x + side * head_r / 3, head_y - 3, 3 + head_r / 24, 0x3A2A1E);
+                circle(x + side * head_r / 3 - 1, head_y - 4, 1, 0xFFFFFF);
+                circle(x + side * (head_r / 2 + 2), head_y + 6, 4, 0xF09A9A);
+            }
+            arc(x, head_y + 3, head_r / 2, 3, 25, 155, 0x5A3A2A, false);
+            poly({pt(x, head_y + 1), pt(x + 13, head_y + 4), pt(x, head_y + 6)}, 0xD9822B);
+            rect(x - head_r - 2, head_y + head_r - 4, head_r * 2 + 4, 9, 4, scarf);
+            rect(x + head_r / 3, head_y + head_r, 9, 22, 3, scarf);
+            for (int dx = -head_r + 4; dx < head_r; dx += 8) {
+                line(x + dx, head_y + head_r - 4, x + dx, head_y + head_r + 4, 2, stripe);
+            }
+            for (int dy = 6; dy < 22; dy += 7) {
+                line(x + head_r / 3, head_y + head_r + dy, x + head_r / 3 + 9, head_y + head_r + dy, 2, stripe);
+            }
+            for (int dy : {10, 22}) circle(x, head_y + head_r + dy, 3, 0x5A4632);
+        };
+        // Each snowman bobs happily, slightly out of step with its neighbours.
+        int bob[3];
+        for (int i = 0; i < 3; i++) bob[i] = lroundf(2 * sinf(6.2831853f * (now_ms % 1500) / 1500 + 2.1f * i));
+        snowman(154, 448 + bob[0], 32, 21, 0xA8473A, 0xEBDDC3);
+        snowman(326, 448 + bob[2], 32, 21, 0xA8473A, 0xEBDDC3);
+        // Middle snowman (head radius 25) with a floppy knitted hat and holly.
+        const int hy = 386 + bob[1];
+        snowman(240, 440 + bob[1], 37, 25, 0x7C8A55, 0xB9C190);
+        poly({pt(214, hy - 9), pt(221, hy - 31), pt(259, hy - 31), pt(266, hy - 9)}, 0x7C8A55);
+        poly({pt(250, hy - 31), pt(288, hy - 21), pt(278, hy - 11)}, 0x7C8A55);
+        circle(289, hy - 16, 6, 0xEBDDC3);
+        for (int x = -22; x <= 22; x += 11) line(240 + x, hy - 11, 242 + x, hy - 28, 1, 0x95A26B);
+        poly({pt(220, hy - 20), pt(230, hy - 26), pt(240, hy - 20), pt(230, hy - 14)}, 0x3F7A3A);
+        poly({pt(235, hy - 22), pt(245, hy - 30), pt(254, hy - 24), pt(244, hy - 16)}, 0x3F7A3A);
+        circle(237, hy - 19, 4, 0xB8322A);
+        circle(244, hy - 15, 4, 0xB8322A);
+        circle(240, 880, 446, 0xEFE6CC);
+        for (const auto &s : {lv_point_t{168, 452}, lv_point_t{312, 452}, lv_point_t{240, 470}}) {
+            star5(s.x, s.y, 6, 0xDCCDA9);
+        }
+        for (int i = 0; i < 12; i++) {
+            const int x = 96 + (i * 89) % 290 + (int)((now_ms / 600 + i * 5) % 9) - 4;
+            const int y = 40 + (int)((now_ms / 160 + i * 31) % 104);
+            circle(x, y, i % 3 ? 2 : 3, 0xF7F0DD);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_RUSTIC) {
+        for (int y = 60; y <= 420; y += 60) {
+            chord(y, 58, 2, (y / 60) % 2 ? 0x94623A : 0x87562F);
+        }
+        for (int y = 90; y <= 450; y += 60) chord(y, 3, 2, 0x5A3720);
+        for (int i = 0; i < 14; i++) {
+            const int y = 60 + (i % 7) * 60 + (i * 13) % 30 - 15;
+            const int r = 205, dy = abs(y - 240), half = dy < r ? (int)sqrtf((float)(r * r - dy * dy)) : 0;
+            const int len = 50 + (i * 31) % 40;
+            const int x = LV_MAX(240 - half, LV_MIN(240 + half - len, 40 + (i * 97) % 360));
+            line(x, y, x + len, y + (i % 3) - 1, 2, 0xA3713F);
+        }
+        for (const auto &k : {lv_point_t{150, 296}, lv_point_t{338, 186}}) {
+            circle(k.x, k.y, 6, 0x6E4528);
+            circle(k.x, k.y, 3, 0x5A3720);
+        }
+        for (int h = 0; h < 12; h++) {
+            if (h != 3) roman(h, 194, 22, 3, 0x2A180C);
+        }
+        sprig(66, 176, 140, 86, 0x2F5A2E, 0x3F8A45);
+        sprig(140, 86, 250, 46, 0x2F5A2E, 0x3F8A45);
+        sprig(338, 52, 252, 46, 0x2F5A2E, 0x3F8A45);
+        sprig(84, 330, 152, 414, 0x2F5A2E, 0x3F8A45);
+        sprig(404, 300, 372, 384, 0x2F5A2E, 0x3F8A45);
+        star5(300, 80, 30, 0xFFF4E6);
+        star5(300, 80, 25, 0xD3263A);
+        star5(118, 136, 24, 0xFFF4E6);
+        star5(118, 136, 20, 0xD3263A);
+        star5(378, 142, 25, 0xFFF4E6);
+        star5(378, 142, 22, 0xC98A4B);
+        for (const auto &d : {lv_point_t{378, 130}, lv_point_t{369, 146}, lv_point_t{387, 146}}) {
+            circle(d.x, d.y, 2, 0xFFF4E6);
+        }
+        star5(338, 402, 22, 0xFFF4E6);
+        star5(338, 402, 18, 0xD3263A);
+        const int berries[][3] = {{196, 62, 6}, {210, 70, 7}, {186, 74, 5}, {70, 206, 6}, {82, 216, 5},
+            {64, 220, 5}, {130, 398, 7}, {144, 410, 6}, {124, 414, 5}, {248, 428, 6}, {262, 434, 5},
+            {388, 368, 6}, {396, 380, 5}, {262, 58, 5}};
+        for (const auto &b : berries) berry(b[0], b[1], b[2]);
+        const int glints[][2] = {{326, 60}, {100, 116}, {224, 46}, {360, 420}, {160, 380}, {290, 432}};
+        for (int i = 0; i < 6; i++) {
+            const int phase = (int)((now_ms / 300 + i * 5) % 9);
+            if (phase < 4) sparkle(glints[i][0], glints[i][1], 3 + phase, 0xFFF4E6);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_CAROL) {
+        for (int i = 0; i < 60; i++) {
+            const float a = 6.2831853f * i / 60, s = sinf(a), c = cosf(a);
+            const int r = i % 5 ? 213 : 206;
+            line(240 + lroundf(r * s), 240 - lroundf(r * c), 240 + lroundf(219 * s), 240 - lroundf(219 * c),
+                 i % 5 ? 1 : 3, 0x3A332E);
+        }
+        for (int k = 0; k < 5; k++) {
+            chord(84 + k * 9, 1, 34, 0xB8B0A4);
+            chord(382 + k * 9, 1, 34, 0xB8B0A4);
+        }
+        for (int h = 0; h < 12; h++) {
+            if (h != 3) roman(h, 186, 18, 2, 0x1E1B18);
+        }
+        const auto note = [&](int x, int y, uint32_t color) {
+            circle(x, y, 5, color);
+            line(x + 4, y, x + 4, y - 24, 2, color);
+        };
+        note(196, 111, 0x221E1B);
+        note(282, 102, 0x221E1B);
+        note(306, 116, 0x221E1B);
+        note(268, 404, 0x221E1B);
+        note(226, 395, 0x221E1B);
+        // Red beamed quavers, top left and bottom.
+        const auto quavers = [&](int x, int y, int x2, int y2) {
+            circle(x, y, 7, 0xC8102E);
+            circle(x2, y2, 7, 0xC8102E);
+            line(x + 6, y, x + 6, y - 36, 3, 0xC8102E);
+            line(x2 + 6, y2, x2 + 6, y2 - 36, 3, 0xC8102E);
+            line(x + 6, y - 36, x2 + 6, y2 - 36, 7, 0xC8102E);
+        };
+        quavers(116, 144, 150, 134);
+        quavers(178, 418, 204, 409);
+        sprig(420, 150, 330, 56, 0x2F5A2E, 0x3F8A45);
+        sprig(404, 96, 312, 112, 0x2F5A2E, 0x3F8A45);
+        sprig(372, 42, 360, 136, 0x2F5A2E, 0x3F8A45);
+        circle(340, 94, 10, 0x8A5A2E);
+        for (int dy = -6; dy <= 6; dy += 4) line(332, 94 + dy, 348, 94 + dy, 1, 0x5E3A1C);
+        circle(364, 122, 12, 0xC8102E);
+        circle(360, 118, 3, 0xF6A9B0);
+        circle(398, 156, 9, 0xC8102E);
+        berry(318, 78, 5);
+        berry(326, 70, 4);
+        // Treble clef in glittering red: stem, top loop, diagonal, spiral body and tail.
+        line(346, 344, 340, 430, 5, 0xC8102E);
+        arc(357, 346, 14, 5, 180, 360, 0xC8102E, false);
+        line(369, 348, 322, 400, 5, 0xC8102E);
+        arc(346, 402, 26, 5, 0, 180, 0xC8102E, false);
+        arc(346, 402, 26, 5, 290, 360, 0xC8102E, false);
+        arc(348, 402, 14, 5, 150, 290, 0xC8102E, false);
+        arc(333, 430, 8, 5, 0, 180, 0xC8102E, false);
+        circle(327, 429, 5, 0xC8102E);
+        const int glints[][2] = {{356, 370}, {330, 410}, {364, 410}, {96, 120}, {150, 386}, {300, 400}};
+        for (int i = 0; i < 6; i++) {
+            const int phase = (int)((now_ms / 280 + i * 4) % 8);
+            if (phase < 4) sparkle(glints[i][0], glints[i][1], 3 + phase, i < 3 ? 0xFFFFFF : 0xE4B54A);
+        }
+        return;
+    }
+
+    const bool fairy = face == CLOCK_FACE_FAIRYTALE;
+    for (int i = 0; i < 22; i++) {
+        const int x = 90 + (i * 73) % 306;
+        const int y = i % 2 ? 375 + (int)((now_ms / 150 + i * 19) % 58)
+                            : 44 + (int)((now_ms / 150 + i * 19) % 96);
+        if (i % 3 == 0) sparkle(x, y, 4, fairy ? 0xBE8A35 : 0x79CDD9);
+        else line(x, y, x + 4, y + 5, 2, i % 2 ? 0xE4A3CF : 0x73D9CA);
+    }
+    if (fairy) {
+        rect(152, 121, 176, 37, 3, 0xD7B4E8);
+        for (int x : {160, 240, 320}) {
+            const int y = x == 240 ? 82 : 104;
+            rect(x - 17, y, 34, 55, 3, 0xE8C4EC);
+            poly({pt(x - 24, y), pt(x, y - 34), pt(x + 24, y)}, 0xBB75AD);
+            rect(x - 5, y + 12, 10, 17, 5, 0x9665AD);
+            line(x, y - 33, x, y - 43, 1, 0xC9933E);
+            poly({pt(x, y - 43), pt(x + 15, y - 38), pt(x, y - 33)}, 0xEBA6C4);
+        }
+        balloon(101, 91, 0xED94BD);
+        balloon(379, 91, 0xBFA1E5);
+    } else {
+        arc(240, 92, 64, 5, 18, 162, 0x62D8D5, false);
+        circle(240, 92, 38, 0x3380B4);
+        circle(228, 81, 11, 0x64B7CB);
+        circle(252, 103, 14, 0x245988);
+        arc(240, 92, 64, 5, 198, 342, 0x62D8D5, false);
+        balloon(109, 88, 0x4F9CE0);
+        balloon(84, 124, 0x64D9C7);
+        balloon(371, 88, 0x64D9C7);
+        balloon(397, 124, 0x4F9CE0);
+    }
+    cake(fairy);
+    const float angle = 6.2831853f * second / 60;
+    const int rx = 240 + (int)lroundf(207 * sinf(angle)), ry = 240 - (int)lroundf(207 * cosf(angle));
+    if (fairy) {
+        sparkle(rx, ry, 9, 0xC9933E);
+        sparkle(rx - 6, ry + 9, 3, 0xC9933E);
+    } else {
+        const auto at = [&](int x, int y) {
+            return pt(rx + x * cosf(angle) - y * sinf(angle), ry + x * sinf(angle) + y * cosf(angle));
+        };
+        poly({at(-6, 9), at(6, 9), at(6, -5), at(-6, -5)}, 0xDCF8FF);
+        poly({at(-6, -5), at(0, -15), at(6, -5)}, 0x62D8D5);
+        poly({at(-6, 2), at(-12, 12), at(-6, 10)}, 0x62D8D5);
+        poly({at(6, 2), at(12, 12), at(6, 10)}, 0x62D8D5);
+        poly({at(-4, 10), at(0, 22), at(4, 10)}, 0xFFD276);
+        circle(rx, ry, 3, 0x3380B4);
+    }
+}
+
+void paint_extra(lv_layer_t *ctx, const lv_area_t &box, ClockFace face, lv_opa_t opa,
+                 uint32_t now_ms, int second)
+{
     lv_draw_rect_dsc_t rect;
     lv_draw_rect_dsc_init(&rect);
-    rect.bg_opa = s_extra_opa;
+    rect.bg_opa = opa;
     const auto circle = [&](int x, int y, int r, uint32_t color) {
         rect.radius = LV_RADIUS_CIRCLE;
         rect.bg_color = lv_color_hex(color);
@@ -983,7 +1626,7 @@ void draw_extra_backdrop(lv_event_t *e)
     };
     lv_draw_line_dsc_t stroke;
     lv_draw_line_dsc_init(&stroke);
-    stroke.opa = s_extra_opa;
+    stroke.opa = opa;
     const auto line = [&](int x, int y, int end_x, int end_y, int width, uint32_t color) {
         stroke.width = width;
         stroke.color = lv_color_hex(color);
@@ -993,7 +1636,7 @@ void draw_extra_backdrop(lv_event_t *e)
     };
     lv_draw_rect_dsc_t fill;
     lv_draw_rect_dsc_init(&fill);
-    fill.bg_opa = s_extra_opa;
+    fill.bg_opa = opa;
     // Convex polygons only (LVGL limitation).
     const auto poly = [&](std::initializer_list<lv_point_t> points, uint32_t color) {
         lv_point_t abs_points[8];
@@ -1006,7 +1649,7 @@ void draw_extra_backdrop(lv_event_t *e)
     };
     lv_draw_arc_dsc_t arc_dsc;
     lv_draw_arc_dsc_init(&arc_dsc);
-    arc_dsc.opa = s_extra_opa;
+    arc_dsc.opa = opa;
     // `r` is the outer radius, like lv_draw_arc().
     const auto arc = [&](int x, int y, int r, int width, int start, int end, uint32_t color, bool rounded) {
         arc_dsc.color = lv_color_hex(color);
@@ -1021,16 +1664,27 @@ void draw_extra_backdrop(lv_event_t *e)
         line(x - d, y - h, x + d, y + h, 1, color);
         line(x - d, y + h, x + d, y - h, 1, color);
     };
+    if (face >= CLOCK_FACE_GINGERBREAD) {
+        const auto box_rect = [&](int x, int y, int w, int h, int radius, uint32_t color) {
+            rect.radius = radius;
+            rect.bg_color = lv_color_hex(color);
+            const lv_area_t area = {(lv_coord_t)(box.x1 + x), (lv_coord_t)(box.y1 + y),
+                                    (lv_coord_t)(box.x1 + x + w - 1), (lv_coord_t)(box.y1 + y + h - 1)};
+            lv_draw_rect(ctx, &rect, &area);
+        };
+        draw_festive_face(face, now_ms, second, circle, line, poly, box_rect, arc);
+        return;
+    }
 
-    if (s_extra_face == CLOCK_FACE_HEART) {
+    if (face == CLOCK_FACE_HEART) {
         draw_heart_face(circle, line, poly, arc, snowflake);
         return;
     }
-    if (s_extra_face == CLOCK_FACE_CANDY) {
+    if (face == CLOCK_FACE_CANDY) {
         draw_candy_face(circle, line, poly, arc);
         return;
     }
-    if (s_extra_face == CLOCK_FACE_NINETIES) {
+    if (face == CLOCK_FACE_NINETIES) {
         circle(240, 240, 221, 0x7A59C9);
         circle(240, 240, 218, 0x211638);
         constexpr int dots[][4] = {{150, 100, 5, 0xFF69B4}, {330, 100, 5, 0xFFE56D},
@@ -1073,6 +1727,35 @@ void draw_extra_backdrop(lv_event_t *e)
         circle(248, 408, 2, 0x172638);
         circle(240, 421, 10, 0xE2B993);
         circle(240, 419, 5, 0xE74F5F);
+    }
+}
+
+void draw_extra_backdrop(lv_event_t *e)
+{
+    paint_extra(lv_event_get_layer(e), obj_coords(s_extra_backdrop), s_extra_face, s_extra_opa,
+                s_festive_ms, s_festive_second);
+}
+
+void update_festive_backdrop(lv_obj_t *obj, ClockFace face, uint32_t now_ms, int second)
+{
+    const uint32_t frame = now_ms / 100 * 100;
+    const bool second_changed = second != s_festive_second;
+    const bool frame_changed = frame != s_festive_ms;
+    s_festive_ms = frame;
+    s_festive_second = second;
+    if (face < CLOCK_FACE_GINGERBREAD || (!second_changed && !frame_changed)) {
+        return;
+    }
+    if (face == CLOCK_FACE_SNOW_TREE || face == CLOCK_FACE_SNOWMAN || face == CLOCK_FACE_SNOWMEN ||
+        (second_changed && (face == CLOCK_FACE_SPACE_PARTY || face == CLOCK_FACE_FAIRYTALE))) {
+        lv_obj_invalidate(obj); // glints, waving arms, rocket or sparkling trail can be anywhere
+    } else {
+        const lv_area_t box = obj_coords(obj);
+        for (const auto &region : {lv_area_t{26, 26, 454, 150}, lv_area_t{26, 362, 454, 445}}) {
+            const lv_area_t area = {(lv_coord_t)(box.x1 + region.x1), (lv_coord_t)(box.y1 + region.y1),
+                                    (lv_coord_t)(box.x1 + region.x2), (lv_coord_t)(box.y1 + region.y2)};
+            lv_obj_invalidate_area(obj, &area);
+        }
     }
 }
 
@@ -1145,10 +1828,11 @@ void build_birthday_flags()
 // The pair of flags shows on the idle clock on listed birthdays and on the day they were switched on
 // in settings (`flags_date`); while the screensaver is on, one bigger flag takes over and drifts
 // with the clock.
-void update_birthday_flags(uint32_t now_ms, const struct tm &date, uint32_t flags_date)
+void update_birthday_flags(uint32_t now_ms, const struct tm &date, uint32_t flags_date, ClockFace face)
 {
     const bool today = is_birthday(date) || flags_date == ui_date_key(date);
-    const lv_opa_t base = today && s_core->count == 0 ? s_idle_opa : LV_OPA_TRANSP;
+    const lv_opa_t base = today && s_core->count == 0 && face < CLOCK_FACE_GINGERBREAD
+        ? s_idle_opa : LV_OPA_TRANSP;
     for (auto &flag : s_flags) {
         const lv_opa_t opa = scale_opa(base, to_opa(flag.saver ? s_saver_level : 1.0f - s_saver_level));
         set_visible(flag.obj, opa > LV_OPA_MIN);
@@ -1384,6 +2068,9 @@ void apply_idle(uint32_t now_ms, bool screensaver, ClockFace face, int second, b
         set_visible(s_extra_backdrop, extra_opa > LV_OPA_MIN);
         lv_obj_invalidate(s_extra_backdrop);
     }
+    if (extra_opa > LV_OPA_MIN) {
+        update_festive_backdrop(s_extra_backdrop, face, now_ms, second);
+    }
     s_candy_opa = face == CLOCK_FACE_CANDY ? theme_opa : LV_OPA_TRANSP;
     // While timers run, the decorated face fades into a plain dial in the face's colors.
     const lv_opa_t timer_bg = kFacePalettes[face].bg ? (lv_opa_t)(LV_OPA_COVER - opa) : LV_OPA_TRANSP;
@@ -1493,7 +2180,7 @@ void apply_idle(uint32_t now_ms, bool screensaver, ClockFace face, int second, b
                    lv_color_mix(themed(&FacePalette::ring), accent, (lv_opa_t)(LV_OPA_COVER - saver_opa)), ring_alpha);
     const bool visible = opa > LV_OPA_MIN;
     set_visible(s_date, visible);
-    set_visible(s_hint, visible && hint_opa > LV_OPA_MIN);
+    set_visible(s_hint, visible && hint_opa > LV_OPA_MIN && face != CLOCK_FACE_SNOWMEN); // trio fills that space
     set_visible(s_gear, visible && hint_opa > LV_OPA_MIN);
     lv_obj_set_clickable(s_gear, hint_opa > LV_OPA_70 && s_core->count == 0);
     set_visible(s_seconds_arc, !flower && visible && ring_alpha > LV_OPA_MIN);
@@ -1667,7 +2354,7 @@ void draw_smiley(lv_event_t *e)
             continue;
         }
         const float x = SMILEY_EYES[i][0], y = SMILEY_EYES[i][1];
-        if (c.rating >= 3) {
+        if (c.rating >= 4) {
             const float twinkle = loop_wave(t, SMILEY_EYE_MS[i] + 600);
             const float s = pop * (1.0f + 0.18f * twinkle);
             draw_star(pen, x, y, 19.5f * s, 8.0f * s, 18.0f * twinkle, gold, c.opa);
@@ -1689,12 +2376,20 @@ void draw_smiley(lv_event_t *e)
             if (len > straight) {
                 pen.arc(8.0f, 16.0f, 36.0f, mouth_w, 90.0f - 90.0f * (len - straight) / curve, 90.0f, color, c.opa);
             }
+        } else if (c.rating == 3) {
+            // Open grin: top edge, then the curve back underneath.
+            constexpr float straight = 72.0f, curve = 36.0f * 3.1415927f;
+            const float len = draw * (straight + curve);
+            pen.line(-36.0f, 24.0f, -36.0f + LV_MIN(len, straight), 24.0f, mouth_w, color, c.opa);
+            if (len > straight) {
+                pen.arc(0.0f, 24.0f, 36.0f, mouth_w, 0.0f, 180.0f * (len - straight) / curve, color, c.opa);
+            }
         } else {
             pen.arc(0.0f, -4.6f, 62.0f, mouth_w, 155.0f - 130.0f * draw, 155.0f, color, c.opa);
         }
     }
 
-    if (c.rating >= 3) {
+    if (c.rating >= 4) {
         for (const auto &s : SMILEY_SPARKLES) {
             const float wave = loop_wave(t, (uint32_t)s[2]);
             if (wave > 0.02f) {
@@ -1878,7 +2573,7 @@ void update_smiley(Card &c, uint32_t now_ms)
         style_card(c); // also redraws the face
     } else if (t < SMILEY_INTRO_MS + 100) {
         lv_obj_invalidate(c.face);
-    } else if (c.rating >= 3) {
+    } else if (c.rating >= 4) {
         invalidate_smiley_loops(c);
     }
 }
@@ -2031,6 +2726,8 @@ const DateLabels &date_labels(brush_lang_t lang)
     return labels[index];
 }
 
+const char *face_name(ClockFace face, const brush_strings_t *t);
+
 void refresh_settings()
 {
     const brush_strings_t *t = brush_strings(s_set_values.lang);
@@ -2045,20 +2742,77 @@ void refresh_settings()
                           s_set_values.sound ? t->sound : t->muted);
     lv_label_set_text_fmt(s_bright_label, "%s %d%%", LV_SYMBOL_EYE_OPEN, s_set_values.brightness);
     lv_label_set_text(s_lang_label, t->language);
-    const char *face = s_set_values.clock_face == CLOCK_FACE_CANDY ? t->candy
-                     : s_set_values.clock_face == CLOCK_FACE_HEART ? t->heart
-                     : s_set_values.clock_face == CLOCK_FACE_REINDEER ? t->reindeer
-                     : s_set_values.clock_face == CLOCK_FACE_NINETIES ? "90s"
-                     : s_set_values.clock_face == CLOCK_FACE_CHRISTMAS ? t->christmas
-                     : s_set_values.clock_face == CLOCK_FACE_FLOWER_POWER ? "Flower Power"
-                     : s_set_values.clock_face == CLOCK_FACE_SYNTHWAVE ? "Synthwave" : t->classic;
-    lv_label_set_text_fmt(s_face_label, "%s: %s", t->clock_face, face);
+    lv_label_set_text_fmt(s_face_label, "%s: %s", t->themes, face_name(s_set_values.clock_face, t));
     lv_label_set_text_fmt(s_font_label, "Aa %s", s_set_values.custom_font ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
     lv_label_set_text(s_flags_label, s_set_values.flags_date == s_set_today ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
     lv_label_set_text_fmt(s_duration_label, "%s %d:%02d", LV_SYMBOL_BELL, s_set_values.duration_s / 60,
                           s_set_values.duration_s % 60);
     lv_label_set_text(s_date_menu_label, dates.title);
     lv_label_set_text(s_ok_label, t->ok);
+}
+
+const char *face_name(ClockFace face, const brush_strings_t *t)
+{
+    switch (face) {
+    case CLOCK_FACE_CANDY: return t->candy;
+    case CLOCK_FACE_HEART: return t->heart;
+    case CLOCK_FACE_REINDEER: return t->reindeer;
+    case CLOCK_FACE_NINETIES: return "90s";
+    case CLOCK_FACE_CHRISTMAS: return t->christmas;
+    case CLOCK_FACE_FLOWER_POWER: return "Flower Power";
+    case CLOCK_FACE_SYNTHWAVE: return "Synthwave";
+    case CLOCK_FACE_GINGERBREAD: return t->gingerbread;
+    case CLOCK_FACE_SLEIGH: return t->sleigh;
+    case CLOCK_FACE_TREE: return t->tree;
+    case CLOCK_FACE_SPACE_PARTY: return t->space_party;
+    case CLOCK_FACE_FAIRYTALE: return t->fairytale;
+    case CLOCK_FACE_SNOW_TREE: return t->snow_tree;
+    case CLOCK_FACE_SNOWMAN: return t->snowman;
+    case CLOCK_FACE_SNOWMEN: return t->snowmen;
+    case CLOCK_FACE_RUSTIC: return t->rustic;
+    case CLOCK_FACE_CAROL: return t->carol;
+    default: return t->classic;
+    }
+}
+
+void theme_button_enabled(lv_obj_t *button, bool enabled)
+{
+    if (enabled) {
+        lv_obj_remove_state(button, LV_STATE_DISABLED);
+    } else {
+        lv_obj_add_state(button, LV_STATE_DISABLED);
+    }
+}
+
+void refresh_themes()
+{
+    const brush_strings_t *t = brush_strings(s_set_values.lang);
+    lv_label_set_text_fmt(s_themes_title, "%s %d/%d", t->themes, s_theme_page + 1,
+                          (BRUSH_FACE_COUNT + THEME_ROWS - 1) / THEME_ROWS);
+    lv_label_set_text(s_themes_hint, t->theme_hint);
+    lv_label_set_text(s_themes_done, t->ok);
+    theme_button_enabled(s_themes_prev, s_theme_page > 0);
+    theme_button_enabled(s_themes_next, (s_theme_page + 1) * THEME_ROWS < BRUSH_FACE_COUNT);
+    const int enabled_count = brush_faces_enabled_count(&s_set_values.faces);
+    for (int row = 0; row < THEME_ROWS; row++) {
+        ThemeRow &view = s_theme_rows[row];
+        const int position = s_theme_page * THEME_ROWS + row;
+        for (lv_obj_t *button : view.buttons) {
+            set_visible(button, position < BRUSH_FACE_COUNT);
+        }
+        if (position >= BRUSH_FACE_COUNT) {
+            continue;
+        }
+        const brush_face_entry_t &entry = s_set_values.faces.entries[position];
+        lv_label_set_text(view.name, face_name(static_cast<ClockFace>(entry.id), t));
+        lv_label_set_text(view.enabled, entry.enabled ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
+        theme_button_enabled(view.buttons[0], entry.enabled);
+        theme_button_enabled(view.buttons[1], !entry.enabled || enabled_count > 1);
+        theme_button_enabled(view.buttons[2], position > 0);
+        theme_button_enabled(view.buttons[3], position < BRUSH_FACE_COUNT - 1);
+        lv_obj_set_style_bg_color(view.buttons[0],
+            lv_color_hex(entry.id == s_set_values.clock_face ? 0x1F8A4C : COLOR_SURFACE), 0);
+    }
 }
 
 void refresh_date_settings()
@@ -2079,6 +2833,8 @@ enum SettingsAction : intptr_t {
     HOUR_UP, HOUR_DOWN, MIN_UP, MIN_DOWN, TOGGLE_MODE, TOGGLE_SOUND, TOGGLE_BRIGHTNESS, TOGGLE_FACE, TOGGLE_FONT,
     TOGGLE_FLAGS, TOGGLE_DURATION, TOGGLE_LANG, EDIT_DATE, DATE_DAY_UP, DATE_DAY_DOWN, DATE_MONTH_UP, DATE_MONTH_DOWN,
     DATE_YEAR_UP, DATE_YEAR_DOWN, DATE_BACK, DONE,
+    THEME_ROW_BASE, THEME_ROW_END = THEME_ROW_BASE + THEME_ROWS * 4,
+    THEME_PREV, THEME_NEXT, THEME_BACK,
 };
 
 int days_in_month(int year, int month)
@@ -2123,7 +2879,32 @@ void step_selected_day(int delta)
 void settings_event_cb(lv_event_t *e)
 {
     const SettingsAction action = (SettingsAction)(intptr_t)lv_event_get_user_data(e);
+    if (action >= THEME_ROW_BASE && action < THEME_ROW_END) {
+        const int row = (action - THEME_ROW_BASE) / 4;
+        const int control = (action - THEME_ROW_BASE) % 4;
+        const int position = s_theme_page * THEME_ROWS + row;
+        if (position >= BRUSH_FACE_COUNT) {
+            return;
+        }
+        const uint8_t id = s_set_values.faces.entries[position].id;
+        if (control == 0) {
+            s_set_values.clock_face = static_cast<ClockFace>(id);
+        } else if (control == 1) {
+            brush_faces_toggle(&s_set_values.faces, position);
+            if (!brush_faces_is_enabled(&s_set_values.faces, s_set_values.clock_face)) {
+                s_set_values.clock_face = static_cast<ClockFace>(
+                    brush_faces_next(&s_set_values.faces, s_set_values.clock_face, true));
+            }
+        } else if (brush_faces_move(&s_set_values.faces, position, control == 2)) {
+            s_theme_page = (position + (control == 2 ? -1 : 1)) / THEME_ROWS;
+        }
+        refresh_themes();
+        return;
+    }
     switch (action) {
+    case THEME_PREV: s_theme_page--; refresh_themes(); return;
+    case THEME_NEXT: s_theme_page++; refresh_themes(); return;
+    case THEME_BACK: refresh_settings(); show_screen(s_settings_scr); return;
     case HOUR_UP: s_set_hour = (s_set_hour + 1) % 24; s_time_changed = true; break;
     case HOUR_DOWN: s_set_hour = (s_set_hour + 23) % 24; s_time_changed = true; break;
     case MIN_UP: s_set_minute = (s_set_minute + 1) % 60; s_time_changed = true; break;
@@ -2186,8 +2967,10 @@ void settings_event_cb(lv_event_t *e)
         break;
     }
     case TOGGLE_FACE:
-        s_set_values.clock_face = static_cast<ClockFace>((s_set_values.clock_face + 1) % CLOCK_FACE_COUNT);
-        break;
+        s_theme_page = 0;
+        refresh_themes();
+        show_screen(s_themes_scr);
+        return;
     case TOGGLE_LANG: s_set_values.lang = (brush_lang_t)((s_set_values.lang + 1) % BRUSH_LANG_COUNT); break;
     case DONE:
         {
@@ -2201,6 +2984,7 @@ void settings_event_cb(lv_event_t *e)
         }
         show_screen(s_main_scr);
         return;
+    default: return;
     }
     if (lv_screen_active() == s_date_scr) {
         refresh_date_settings();
@@ -2278,7 +3062,7 @@ void build_settings()
     s_bright_label = make_label(bright, &tb_font_20, COLOR_TEXT, "");
     lv_obj_center(s_bright_label);
 
-    // Face | custom fonts | birthday flags | date selector.
+    // Theme manager | custom fonts | birthday flags | date selector.
     lv_obj_t *face = make_button(s_settings_scr, 220, 44, COLOR_SURFACE, TOGGLE_FACE, false);
     lv_obj_set_pos(face, 32, 338);
     s_face_label = make_label(face, &tb_font_14, COLOR_TEXT, "");
@@ -2373,6 +3157,42 @@ void build_settings()
     lv_obj_set_pos(date_done, 185, 366);
     s_date_done_label = make_label(date_done, &tb_font_20, 0xFFFFFF, "");
     lv_obj_center(s_date_done_label);
+
+    s_themes_scr = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(s_themes_scr, lv_color_black(), 0);
+    lv_obj_set_scrollable(s_themes_scr, false);
+    s_themes_title = make_label(s_themes_scr, &tb_font_20, COLOR_MUTED, "");
+    lv_obj_align(s_themes_title, LV_ALIGN_TOP_MID, 0, 48);
+    s_themes_hint = make_label(s_themes_scr, &tb_font_14, COLOR_MUTED, "");
+    lv_obj_set_width(s_themes_hint, 340);
+    lv_obj_align(s_themes_hint, LV_ALIGN_TOP_MID, 0, 94);
+    for (int row = 0; row < THEME_ROWS; row++) {
+        ThemeRow &view = s_theme_rows[row];
+        for (int control = 0; control < 4; control++) {
+            lv_obj_t *button = make_button(s_themes_scr, control == 0 ? 160 : 44, 44, COLOR_SURFACE,
+                static_cast<SettingsAction>(THEME_ROW_BASE + row * 4 + control), false);
+            lv_obj_set_pos(button, control == 0 ? 73 : 241 + (control - 1) * 52, 140 + row * 66);
+            lv_obj_set_style_opa(button, LV_OPA_40, LV_STATE_DISABLED);
+            view.buttons[control] = button;
+            lv_obj_t *label = make_label(button, &tb_font_14, COLOR_TEXT,
+                control == 2 ? LV_SYMBOL_UP : control == 3 ? LV_SYMBOL_DOWN : "");
+            lv_obj_center(label);
+            if (control == 0) view.name = label;
+            if (control == 1) view.enabled = label;
+        }
+    }
+    s_themes_prev = make_button(s_themes_scr, 52, 44, COLOR_SURFACE, THEME_PREV, false);
+    lv_obj_set_pos(s_themes_prev, 117, 366);
+    lv_obj_center(make_label(s_themes_prev, &tb_font_20, COLOR_TEXT, LV_SYMBOL_LEFT));
+    s_themes_next = make_button(s_themes_scr, 52, 44, COLOR_SURFACE, THEME_NEXT, false);
+    lv_obj_set_pos(s_themes_next, 311, 366);
+    lv_obj_center(make_label(s_themes_next, &tb_font_20, COLOR_TEXT, LV_SYMBOL_RIGHT));
+    lv_obj_set_style_opa(s_themes_prev, LV_OPA_40, LV_STATE_DISABLED);
+    lv_obj_set_style_opa(s_themes_next, LV_OPA_40, LV_STATE_DISABLED);
+    lv_obj_t *themes_done = make_button(s_themes_scr, 110, 44, 0x1F8A4C, THEME_BACK, false);
+    lv_obj_set_pos(themes_done, 185, 366);
+    s_themes_done = make_label(themes_done, &tb_font_20, 0xFFFFFF, "");
+    lv_obj_center(s_themes_done);
 }
 
 // ---- Christmas countdown screen (swipe up from the idle clock, swipe down to return) -------
@@ -2390,16 +3210,45 @@ uint32_t s_cd_touch_ms = 0;
 bool s_cd_open = false; // set when the slide starts; lv_screen_active() only follows a tick later
 UiSettings s_ui_settings = {};
 struct tm s_last_tm = {};
+shower_tracker_t *s_shower = nullptr;
+lv_obj_t *s_shower_scr = nullptr, *s_sh_backdrop = nullptr, *s_sh_panel = nullptr;
+lv_obj_t *s_sh_title = nullptr, *s_sh_temp_label = nullptr, *s_sh_temp = nullptr, *s_sh_unit = nullptr;
+lv_obj_t *s_sh_flow_label = nullptr, *s_sh_flow = nullptr, *s_sh_total_label = nullptr, *s_sh_total = nullptr;
+lv_obj_t *s_sh_hint = nullptr, *s_sh_waiting = nullptr;
+bool s_sh_open = false, s_sh_had_data = false;
+uint32_t s_sh_touch_ms = 0;
+ClockFace s_sh_face = CLOCK_FACE_COUNT;
 struct {
     brush_xmas_phase_t phase;
     int days;
     brush_lang_t lang;
     bool custom_font;
+    ClockFace face;
     bool valid;
 } s_cd_shown = {};
 
-// Five-pointed gold star in place of the number from 24 to 26 December.
-void paint_star(lv_layer_t *ctx, const lv_area_t &box, lv_coord_t cx, lv_coord_t cy, float r)
+ClockFace countdown_face(ClockFace face)
+{
+    switch (face) {
+    case CLOCK_FACE_CHRISTMAS:
+    case CLOCK_FACE_REINDEER:
+    case CLOCK_FACE_HEART:
+    case CLOCK_FACE_CANDY: return face;
+    case CLOCK_FACE_GINGERBREAD:
+    case CLOCK_FACE_SLEIGH:
+    case CLOCK_FACE_TREE:
+    case CLOCK_FACE_SNOW_TREE:
+    case CLOCK_FACE_SNOWMAN:
+    case CLOCK_FACE_SNOWMEN:
+    case CLOCK_FACE_RUSTIC:
+    case CLOCK_FACE_CAROL: return face;
+    default: return CLOCK_FACE_CHRISTMAS;
+    }
+}
+
+// Five-pointed star in place of the number from 24 to 26 December.
+void paint_star(lv_layer_t *ctx, const lv_area_t &box, lv_coord_t cx, lv_coord_t cy, float r,
+                uint32_t color = CHRISTMAS_GOLD)
 {
     lv_point_t pts[12];
     pts[0] = {(lv_coord_t)(box.x1 + cx), (lv_coord_t)(box.y1 + cy)}; // fan center
@@ -2412,7 +3261,7 @@ void paint_star(lv_layer_t *ctx, const lv_area_t &box, lv_coord_t cx, lv_coord_t
     pts[11] = pts[1];
     lv_draw_rect_dsc_t fill;
     lv_draw_rect_dsc_init(&fill);
-    fill.bg_color = lv_color_hex(CHRISTMAS_GOLD);
+    fill.bg_color = lv_color_hex(color);
     fill.bg_opa = LV_OPA_COVER;
     draw_polygon(ctx, &fill, pts, 12);
 }
@@ -2550,12 +3399,18 @@ void draw_countdown_backdrop(lv_event_t *e)
 {
     lv_layer_t *ctx = lv_event_get_layer(e);
     const lv_area_t box = obj_coords(s_cd_backdrop);
-    paint_christmas(ctx, box, LV_OPA_COVER);
-    paint_countdown_extras(ctx, box);
+    const ClockFace face = s_cd_shown.face;
+    if (face == CLOCK_FACE_CHRISTMAS) {
+        paint_christmas(ctx, box, LV_OPA_COVER);
+        paint_countdown_extras(ctx, box);
+    } else {
+        paint_extra(ctx, box, face, LV_OPA_COVER, s_festive_ms, s_festive_second);
+    }
     if (s_cd_shown.valid && s_cd_shown.phase == BRUSH_XMAS_MERRY) {
         brush_layout_t l;
         brush_layout(0, &l);
-        paint_star(ctx, box, 240, l.clock_cy, 62.0f);
+        paint_star(ctx, box, 240, l.clock_cy, 62.0f,
+                   s_cd_shown.face == CLOCK_FACE_SNOW_TREE ? kFacePalettes[s_cd_shown.face].ring : CHRISTMAS_GOLD);
     }
 }
 
@@ -2563,12 +3418,20 @@ void update_countdown(const struct tm &date, const UiSettings &settings)
 {
     int days = 0;
     const brush_xmas_phase_t phase = brush_xmas_countdown(date.tm_year + 1900, date.tm_mon, date.tm_mday, &days);
+    const ClockFace face = countdown_face(settings.clock_face);
     if (s_cd_shown.valid && phase == s_cd_shown.phase && days == s_cd_shown.days &&
-        settings.lang == s_cd_shown.lang && settings.custom_font == s_cd_shown.custom_font) {
+        settings.lang == s_cd_shown.lang && settings.custom_font == s_cd_shown.custom_font &&
+        face == s_cd_shown.face) {
         return;
     }
-    const bool star_changed = !s_cd_shown.valid || (phase == BRUSH_XMAS_MERRY) != (s_cd_shown.phase == BRUSH_XMAS_MERRY);
-    s_cd_shown = {phase, days, settings.lang, settings.custom_font, true};
+    const bool backdrop_changed = !s_cd_shown.valid || face != s_cd_shown.face ||
+        (phase == BRUSH_XMAS_MERRY) != (s_cd_shown.phase == BRUSH_XMAS_MERRY);
+    s_cd_shown = {phase, days, settings.lang, settings.custom_font, face, true};
+    const FacePalette &palette = kFacePalettes[face];
+    const FaceFonts fonts = face_fonts(face, settings.custom_font);
+    set_text_color(s_cd_number, lv_color_hex(palette.clock));
+    seg_set_color(s_cd_digits, lv_color_hex(palette.clock));
+    set_text_color(s_cd_text, lv_color_hex(palette.date));
 
     brush_layout_t l;
     brush_layout(0, &l);
@@ -2579,7 +3442,10 @@ void update_countdown(const struct tm &date, const UiSettings &settings)
     snprintf(number, sizeof(number), "%d", days);
     set_visible(s_cd_number, !merry && settings.custom_font);
     set_visible(s_cd_digits, !merry && !settings.custom_font);
-    const lv_font_t *number_font = big_one ? &tb_font_berkshire_one : &tb_font_berkshire_clock;
+    const lv_font_t *number_font = fonts.clock ? fonts.clock : &tb_font_berkshire_clock;
+    if (big_one && number_font == &tb_font_berkshire_clock) {
+        number_font = &tb_font_berkshire_one;
+    }
     lv_obj_set_style_text_font(s_cd_number, number_font, 0);
     lv_label_set_text(s_cd_number, number);
     lv_obj_align(s_cd_number, LV_ALIGN_TOP_MID, 0, digits_top(number_font, l.clock_cy, big_one ? '1' : '0'));
@@ -2588,10 +3454,10 @@ void update_countdown(const struct tm &date, const UiSettings &settings)
     seg_set_text(s_cd_digits, number);
     lv_obj_align(s_cd_digits, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(l.clock_cy - seg_h / 2));
 
-    lv_obj_set_style_text_font(s_cd_text, settings.custom_font ? &tb_font_berkshire_28 : &tb_font_28, 0);
+    lv_obj_set_style_text_font(s_cd_text, fonts.date ? fonts.date : &tb_font_28, 0);
     lv_label_set_text(s_cd_text, brush_xmas_text(settings.lang, phase, days));
     lv_obj_align(s_cd_text, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(l.clock_cy + l.clock_h / 2 + DATE_GAP));
-    if (star_changed) {
+    if (backdrop_changed) {
         lv_obj_invalidate(s_cd_backdrop);
     }
 }
@@ -2661,11 +3527,175 @@ void build_countdown()
     s_cd_text = make_label(s_countdown_scr, &tb_font_berkshire_28, CHRISTMAS_GOLD, "");
 }
 
+// Shower is above the clock; the Christmas countdown remains below it.
+void draw_shower_backdrop(lv_event_t *e)
+{
+    const lv_area_t box = obj_coords(s_sh_backdrop);
+    lv_layer_t *ctx = lv_event_get_layer(e);
+    if (s_sh_face == CLOCK_FACE_CHRISTMAS) {
+        paint_christmas(ctx, box, LV_OPA_COVER);
+    } else if (s_sh_face == CLOCK_FACE_SYNTHWAVE) {
+        paint_synth(ctx, box, LV_OPA_COVER,
+            synth_palette_color(kSynthGridColors, (s_festive_ms % SYNTH_GRID_CYCLE_MS) / (float)SYNTH_GRID_CYCLE_MS));
+    } else if (s_sh_face == CLOCK_FACE_FLOWER_POWER) {
+        paint_flower(ctx, box, LV_OPA_COVER, LV_OPA_COVER, s_festive_second);
+    } else if (s_sh_face >= CLOCK_FACE_NINETIES && s_sh_face < CLOCK_FACE_COUNT) {
+        paint_extra(ctx, box, s_sh_face, LV_OPA_COVER, s_festive_ms, s_festive_second);
+    }
+}
+
+void update_shower(uint32_t now_ms)
+{
+    const ClockFace face = s_ui_settings.clock_face;
+    const FacePalette &palette = kFacePalettes[face];
+    const brush_strings_t *txt = brush_strings(s_ui_settings.lang);
+    const bool visible = brush_shower_visible(s_shower, now_ms);
+    const bool running = visible && s_shower->running;
+    s_sh_had_data |= visible;
+    if (face != s_sh_face) {
+        s_sh_face = face;
+        lv_obj_invalidate(s_sh_backdrop);
+    }
+    update_festive_backdrop(s_sh_backdrop, face, now_ms, s_last_tm.tm_sec);
+    if (face == CLOCK_FACE_SYNTHWAVE || face == CLOCK_FACE_FLOWER_POWER) {
+        lv_obj_invalidate(s_sh_backdrop);
+    }
+    lv_obj_set_style_bg_color(s_sh_panel, lv_color_hex(palette.bg ? palette.bg : COLOR_SURFACE), 0);
+    lv_obj_set_style_border_color(s_sh_panel, lv_color_hex(palette.date), 0);
+    const FaceFonts fonts = face_fonts(face, s_ui_settings.custom_font);
+    lv_obj_set_style_text_font(s_sh_title, fonts.date ? fonts.date : &tb_font_28, 0);
+    const auto label = [](lv_obj_t *obj, const char *value, uint32_t color, int x, int y) {
+        if (strcmp(lv_label_get_text(obj), value) != 0) {
+            lv_label_set_text(obj, value);
+        }
+        set_text_color(obj, lv_color_hex(color));
+        lv_obj_align(obj, LV_ALIGN_TOP_MID, x, y);
+    };
+    label(s_sh_title, visible && !running ? txt->shower_finished : txt->shower, palette.clock, 0, 140);
+    label(s_sh_hint, txt->shower_hint, palette.date, 0, 359);
+    label(s_sh_waiting, txt->shower_waiting, palette.clock, 0, 224);
+    set_visible(s_sh_waiting, !visible);
+    for (lv_obj_t *obj : {s_sh_temp_label, s_sh_temp, s_sh_unit, s_sh_total_label, s_sh_total}) {
+        set_visible(obj, visible);
+    }
+    set_visible(s_sh_flow_label, running);
+    set_visible(s_sh_flow, running);
+    if (!visible) {
+        return;
+    }
+    char value[32];
+    snprintf(value, sizeof(value), "%u", s_shower->reading.temperature_c);
+    seg_set_text(s_sh_temp, value);
+    lv_obj_align(s_sh_temp, LV_ALIGN_TOP_MID, 0, 204);
+    seg_set_color(s_sh_temp, lv_color_hex(palette.clock));
+    label(s_sh_unit, "C", palette.clock, 92, 225);
+    label(s_sh_temp_label, txt->temperature, palette.date, 0, 180);
+    label(s_sh_flow_label, txt->flow, palette.date, -85, 294);
+    label(s_sh_total_label, txt->total, palette.date, running ? 85 : 0, 294);
+    if (s_shower->flow_valid) {
+        snprintf(value, sizeof(value), "%.1f L/min", (double)s_shower->flow_lpm);
+    } else {
+        snprintf(value, sizeof(value), "-- L/min");
+    }
+    label(s_sh_flow, value, palette.clock, -85, 317);
+    snprintf(value, sizeof(value), "%.1f L", (double)s_shower->total_pulses / 2560.0);
+    label(s_sh_total, value, palette.clock, running ? 85 : 0, 317);
+}
+
+void close_shower(bool dismiss)
+{
+    if (!s_sh_open) {
+        return;
+    }
+    if (dismiss) {
+        brush_shower_dismiss(s_shower);
+    } else if (brush_shower_visible(s_shower, lv_tick_get())) {
+        s_shower->pending = true; // temporarily displaced by a brushing timer
+    }
+    s_sh_open = false;
+    lv_screen_load_anim(s_main_scr, LV_SCREEN_LOAD_ANIM_MOVE_TOP, COUNTDOWN_SLIDE_MS, 0, false);
+}
+
+void shower_event_cb(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) {
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    s_sh_touch_ms = lv_tick_get();
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        s_press_start = p;
+        return;
+    }
+    const lv_coord_t dx = p.x - s_press_start.x, dy = p.y - s_press_start.y;
+    if ((-dy >= SWIPE_MIN && LV_ABS(dy) > LV_ABS(dx)) ||
+        (LV_ABS(dx) <= TAP_SLOP && LV_ABS(dy) <= TAP_SLOP)) {
+        close_shower(true);
+    }
+}
+
+void open_shower()
+{
+    if (s_sh_open || s_core->count != 0 ||
+        (lv_screen_active() != s_main_scr && !s_cd_open)) {
+        return;
+    }
+    s_cd_open = false;
+    s_sh_open = true;
+    s_sh_touch_ms = lv_tick_get();
+    s_sh_had_data = brush_shower_visible(s_shower, s_sh_touch_ms);
+    s_shower->pending = false;
+    update_shower(s_sh_touch_ms);
+    lv_screen_load_anim(s_shower_scr, LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM, COUNTDOWN_SLIDE_MS, 0, false);
+}
+
+void build_shower()
+{
+    s_shower_scr = lv_obj_create(nullptr);
+    lv_obj_remove_style_all(s_shower_scr);
+    lv_obj_set_style_bg_color(s_shower_scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_shower_scr, LV_OPA_COVER, 0);
+    lv_obj_set_scrollable(s_shower_scr, false);
+    lv_obj_set_clickable(s_shower_scr, true);
+    lv_obj_add_event_cb(s_shower_scr, shower_event_cb, LV_EVENT_PRESSED, nullptr);
+    lv_obj_add_event_cb(s_shower_scr, shower_event_cb, LV_EVENT_RELEASED, nullptr);
+    s_sh_backdrop = lv_obj_create(s_shower_scr);
+    lv_obj_remove_style_all(s_sh_backdrop);
+    lv_obj_set_clickable(s_sh_backdrop, false);
+    lv_obj_set_scrollable(s_sh_backdrop, false);
+    lv_obj_set_size(s_sh_backdrop, LCD_WIDTH, LCD_HEIGHT);
+    lv_obj_add_event_cb(s_sh_backdrop, draw_shower_backdrop, LV_EVENT_DRAW_MAIN, nullptr);
+    s_sh_panel = lv_obj_create(s_shower_scr);
+    lv_obj_remove_style_all(s_sh_panel);
+    lv_obj_set_size(s_sh_panel, 352, 252);
+    lv_obj_set_pos(s_sh_panel, 64, 130);
+    lv_obj_set_style_radius(s_sh_panel, 20, 0);
+    lv_obj_set_style_bg_opa(s_sh_panel, LV_OPA_90, 0);
+    lv_obj_set_style_border_width(s_sh_panel, 1, 0);
+    lv_obj_set_style_border_opa(s_sh_panel, LV_OPA_40, 0);
+    lv_obj_set_clickable(s_sh_panel, false);
+    lv_obj_set_scrollable(s_sh_panel, false);
+    s_sh_title = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
+    s_sh_temp_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
+    s_sh_temp = seg_create(s_shower_scr, 70);
+    lv_obj_align(s_sh_temp, LV_ALIGN_TOP_MID, 0, 204);
+    s_sh_unit = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "C");
+    s_sh_flow_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
+    s_sh_flow = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
+    s_sh_total_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
+    s_sh_total = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
+    s_sh_hint = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
+    s_sh_waiting = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
+}
+
 } // namespace
 
-void ui_init(brush_core_t *core, uint32_t now_ms)
+void ui_init(brush_core_t *core, shower_tracker_t *shower, uint32_t now_ms)
 {
     s_core = core;
+    s_shower = shower;
     brush_scene_init(&s_scene, core, now_ms);
 
     s_main_scr = lv_screen_active();
@@ -2691,6 +3721,7 @@ void ui_init(brush_core_t *core, uint32_t now_ms)
     on_layout_changed();
     build_settings();
     build_countdown();
+    build_shower();
 }
 
 void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_second,
@@ -2698,9 +3729,24 @@ void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_
 {
     s_ui_settings = settings;
     s_last_tm = *local_time;
+    if (s_shower->pending && brush_shower_visible(s_shower, now_ms) && s_core->count == 0 &&
+        (lv_screen_active() == s_main_scr || s_cd_open)) {
+        open_shower();
+    }
+    if (s_sh_open) {
+        update_shower(now_ms);
+        if (s_core->count != 0 || (s_sh_had_data && !brush_shower_visible(s_shower, now_ms)) ||
+            (!s_sh_had_data && lv_tick_elaps(s_sh_touch_ms) >= SHOWER_HOLD_MS)) {
+            close_shower(false);
+        }
+        return;
+    }
     if (s_cd_open) {
         update_countdown(*local_time, settings);
-        update_twinkle(now_ms);
+        update_festive_backdrop(s_cd_backdrop, s_cd_shown.face, now_ms, local_time->tm_sec);
+        if (s_cd_shown.face == CLOCK_FACE_CHRISTMAS) {
+            update_twinkle(now_ms);
+        }
         // A timer started by an Oral-B brush, or no touch for a while, returns to the clock.
         if (s_core->count != 0 || screensaver || lv_tick_elaps(s_cd_touch_ms) >= COUNTDOWN_IDLE_MS) {
             close_countdown();
@@ -2737,7 +3783,7 @@ void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_
     apply_add(now_ms);
     apply_idle(now_ms, screensaver, settings.clock_face, LV_MIN(local_time->tm_sec, FLOWER_MARKS - 1),
                settings.custom_font);
-    update_birthday_flags(now_ms, *local_time, settings.flags_date);
+    update_birthday_flags(now_ms, *local_time, settings.flags_date, settings.clock_face);
 
     char clock[8];
     snprintf(clock, sizeof(clock), "%02d:%02d", local_time->tm_hour, local_time->tm_min);

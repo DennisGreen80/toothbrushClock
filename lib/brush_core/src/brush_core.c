@@ -188,7 +188,10 @@ uint8_t brush_rating(const brush_core_t *c, int index, uint32_t now_ms)
     if (seconds < 2 * quarter) {
         return 1;
     }
-    return seconds <= 3 * quarter ? 2 : 3;
+    if (seconds < 3 * quarter) {
+        return 2;
+    }
+    return seconds < c->cfg.duration_ms / 1000u ? 3 : 4;
 }
 
 uint32_t brush_elapsed_ms(const brush_core_t *c, int index, uint32_t now_ms)

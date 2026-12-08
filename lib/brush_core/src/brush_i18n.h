@@ -26,11 +26,30 @@ typedef struct {
     const char *sound;
     const char *muted;
     const char *clock_face;
+    const char *themes;
+    const char *theme_hint;
     const char *classic;
     const char *christmas;
     const char *reindeer;
     const char *heart;
     const char *candy;
+    const char *gingerbread;
+    const char *sleigh;
+    const char *tree;
+    const char *space_party;
+    const char *fairytale;
+    const char *snow_tree;
+    const char *snowman;
+    const char *snowmen;
+    const char *rustic;
+    const char *carol;
+    const char *shower;
+    const char *shower_finished;
+    const char *shower_waiting;
+    const char *temperature;
+    const char *flow;
+    const char *total;
+    const char *shower_hint;
     const char *ok;
     const char *days_to_december;  /* "dage til december" (after the number) */
     const char *day_to_december;   /* singular: "1 dag til december" */
@@ -43,7 +62,7 @@ typedef struct {
 } brush_strings_t;
 
 const brush_strings_t *brush_strings(brush_lang_t lang);
-/* "Monday, 23 Nov" / "Mandag 23. nov." */
+/* "Monday, 23 November" / "mandag d. 23 november" */
 void brush_format_date(brush_lang_t lang, int wday, int mday, int mon, char *out, size_t len);
 
 typedef enum {

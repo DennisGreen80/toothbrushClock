@@ -21,10 +21,15 @@ a little winter forest, and a gold seconds sweep. **90s** uses bright Memphis-in
 while **Reindeer** (Danish: **Rensdyr**) has a snowy night and a reindeer. **Woven Heart** (Danish:
 **Julehjerte**) is a felt-style Danish braided heart with a red bow, pom-poms and embroidery on a
 stitched green dial, and **Candy Cane** (Danish: **Slikstok**) bends two candy canes into a heart above
-peppermints and sprinkles, with a red-and-white striped seconds ring. Hold the idle clock (or tap the gear) to open Settings, tap **Face** (Danish:
-**Urskive**) to cycle the options, then tap **Done** to save. Alternatively, swipe left or right
-on the idle clock to change and save the face. The browser simulator also has a
-**Clock face** selector. While timers run, the face is simplified to a plain dial in its colors behind
+peppermints and sprinkles, with a red-and-white striped seconds ring. Hold the idle clock (or tap the gear) to open Settings, tap **Themes** (Danish:
+**Temaer**) to open the theme list. Tap a name to select it, **✓ / ✕** to enable or disable it,
+and **↑ / ↓** to move it earlier or later in the list. Use the page arrows to reach all themes.
+At least one theme must stay enabled; disabling the selected theme selects the next enabled one.
+Tap **Done** to return to Settings, then **Done** again to save the order, enabled states and selection.
+Alternatively, swipe left or right
+on the idle clock to change and save the face, following the list order and skipping disabled themes.
+The browser simulator also has a **Clock face** selector, showing only enabled themes in list order;
+its theme configuration is saved in browser local storage. While timers run, the face is simplified to a plain dial in its colors behind
 the rings (light faces like Flower Power and Candy Cane keep their light dial, with timer colors
 darkened slightly for contrast); the long-idle screensaver is shared by all faces.
 
@@ -35,6 +40,64 @@ darkened slightly for contrast); the long-idle screensaver is shared by all face
 | 90s | Reindeer | Woven Heart | Candy Cane |
 | :---: | :---: | :---: | :---: |
 | ![90s clock face](docs/screens/17-nineties.svg) | ![Reindeer clock face](docs/screens/18-reindeer.svg) | ![Woven Heart clock face](docs/screens/19-woven-heart.svg) | ![Candy Cane clock face](docs/screens/20-candy-cane.svg) |
+
+![Theme order and enabled states in Settings](docs/screens/da/24-themes.svg)
+
+### Full-scene Christmas and birthday faces
+
+These faces fill the dial with decorations rather than reserving the top corners for
+birthday flags:
+
+- **Gingerbread Village / Honningkageby** — icing-covered houses, candy canes and gently falling snow.
+- **Santa's Sleigh / Julemandens kane** — Santa and his reindeer glide across a starry sky above snowy rooftops.
+- **Christmas Tree / Juletræ** — a large tree, hanging baubles and presents; its 60 lights illuminate
+  progressively with the seconds, then reset each minute.
+- **Snowy Tree / Sneklædt juletræ** — an outdoor cousin to Christmas Tree, with a blue winter night,
+  crescent moon, a snow-laden upright fir with uneven drooping branches, rounded snow clusters, drifting snow and
+  scattered silver glints in the branches and sky rather than rows of garland lights. It keeps the
+  rounded Fredoka clock/date font and has matching Christmas countdown and shower backgrounds.
+- **Space Party / Rumfest** — a blue-and-turquoise birthday party with planets, balloons, confetti,
+  a cake and a rocket that travels around the seconds ring.
+- **Fairytale Party / Eventyrfest** — a pink, lilac and gold birthday party with a castle, balloons,
+  confetti, cake and a sparkling trail around the dial.
+- **Jolly Snowman / Glad snemand** — a bright green glow with a cheerful snowman in a green bobble
+  hat and golden bow tie, rosy cheeks and an open smile, waving both mittened arms from a snow
+  drift; big baubles swing on curly gold ribbons beside a pine bough. Whimsical
+  **Mountains of Christmas** font.
+- **Snowman Trio / Tre snemænd** — vintage folk-art: sage striped wallpaper, warm red and mustard
+  stars and three smiling, rosy-cheeked snowmen cheering with raised twig arms and bobbing in the
+  cream snow (the middle one has holly on his hat); hand-lettered **Kalam** font. The snowmen fill
+  the space of the "Tap to start brushing" hint, so this face omits it (tapping still starts a timer).
+- **Rustic Wood / Rustik jul** — wooden planks with Roman hour numerals, pine garlands, red berries,
+  white-edged red stars and an iced gingerbread star; slab-serif **Alfa Slab One** font.
+- **Christmas Carol / Julesang** — a sheet-music dial with minute ticks and Roman numerals, staves,
+  red quavers, a red treble clef and a pine sprig with baubles and a pinecone; **Playfair Display**
+  font.
+
+These full-scene Christmas faces hide the standalone birthday flags, even on a listed birthday.
+The birthday faces have small Danish flags built into their cake scene instead of flags above the
+clock. As with other faces, decorations fade away while brushing or entering the shared screensaver.
+Swipe up from any of the new Christmas faces for its matching countdown; birthday faces use the
+default Christmas countdown. Custom fonts can still be switched off.
+
+Existing saved theme IDs, order, enabled states and selection are preserved when upgrading;
+new faces are appended to the list enabled.
+
+| Gingerbread Village | Santa's Sleigh | Christmas Tree |
+| :---: | :---: | :---: |
+| ![Gingerbread Village preview](docs/screens/da/25-gingerbread.png) | ![Santa's Sleigh preview](docs/screens/da/26-sleigh.png) | ![Christmas Tree preview](docs/screens/da/27-tree.png) |
+
+| Space Party | Fairytale Party |
+| :---: | :---: |
+| ![Space Party preview](docs/screens/da/28-space-party.png) | ![Fairytale Party preview](docs/screens/da/29-fairytale.png) |
+
+| Snowy Tree | Matching countdown |
+| :---: | :---: |
+| ![Snowy Tree preview](docs/screens/da/32-snow-tree.svg) | ![Snowy Tree countdown](docs/screens/da/33-snow-tree-countdown.svg) |
+
+| Jolly Snowman | Snowman Trio | Rustic Wood | Christmas Carol |
+| :---: | :---: | :---: | :---: |
+| ![Jolly Snowman preview](docs/screens/da/34-snowman.png) | ![Snowman Trio preview](docs/screens/da/35-snowmen.png) | ![Rustic Wood preview](docs/screens/da/36-rustic.png) | ![Christmas Carol preview](docs/screens/da/37-carol.png) |
 
 ### Long-idle screensaver
 
@@ -64,13 +127,17 @@ Use **Birthday flag layout** to compare the default with the mirrored version.
 
 ### Christmas countdown
 
-Swipe up on the idle clock for a Christmas countdown on the Christmas face's scene, with slowly
+Swipe up on the idle clock for a Christmas countdown that matches the selected Christmas,
+Reindeer, Woven Heart, Candy Cane, Gingerbread Village, Santa's Sleigh or Christmas Tree face,
+including its colors and optional custom font.
+Other clock faces use the default Christmas scene, with slowly
 twinkling strings of lights, snowflakes and presents; swipe down to go
 back (it also returns by itself after 5 minutes without a touch, or when a toothbrush starts a
 timer). Until 1 December it counts **days until December** (Danish: *dage til december*), then
 **days until Christmas** (*dage til jul*, to Christmas Eve), and 24–26 December shows a gold star
 and **Merry Christmas** (*Glædelig jul*). From 27 December it counts to the next December. The
-number and text use Berkshire Swash, or the standard digits and font with custom fonts switched off.
+number and text use the matching Christmas face's font (Berkshire Swash on the default scene),
+or the standard digits and font with custom fonts switched off.
 The simulator's **Date** field previews other days.
 
 | Until December | Until Christmas | 24–26 December |
@@ -101,7 +168,8 @@ Last timer removed – the ring shrinks away and the big clock returns:
 
 ## Features
 
-- **Clock** – large segment-style `HH:MM`, date, and a sweeping seconds ring. Time is kept by the
+- **Clock** – large segment-style `HH:MM`, date with the full month name (for example,
+  *mandag d. 7 december*), and a sweeping seconds ring. Time is kept by the
   on-board PCF85063 RTC (the system clock is re-synced from it every 10 minutes).
 - **Brush timers** – tap the clock to start a timer (2:00 by default; 1:40, 1:00 or 0:40 in settings).
   The ring is split into four mouth quadrants (upper right → lower right → lower left → upper left),
@@ -113,8 +181,8 @@ Last timer removed – the ring shrinks away and the big clock returns:
   star-eyed smiley; finished timers disappear automatically 6 seconds later.
 - **Finish smiley** – when a timer finishes, its digits fade and the ring contracts into a smiley
   in the timer's color that rates the brushing by quarters of the brushing time (with 2:00: under
-  30 s a straight mouth, 30–59 s a half smile, 60–90 s a smile, 91–120 s a smile with twinkling gold
-  star eyes). A cancelled timer shows its
+  30 s a straight mouth, 30–59 s a half smile, 60–89 s a smile, 90–119 s an open grin; only a
+  completed timer gets a smile with twinkling gold star eyes). A cancelled timer shows its
   smiley for 6 s before disappearing. Preview: [preview/smileys.html](preview/smileys.html).
 - **Smooth transitions** – every layout change is animated (eased moves, springy ring bloom,
   fades); rings "breathe" briefly on each quarter mark and with a bigger pulse when done; the
@@ -147,26 +215,29 @@ Last timer removed – the ring shrinks away and the big clock returns:
 | Where | Tap | Hold (0.4 s) |
 | --- | --- | --- |
 | Idle clock | start a timer | open settings |
-| ⚙ gear (right of the idle clock) | open settings (set the time, mode, sound, face, language) | – |
+| ⚙ gear (right of the idle clock) | open settings (set the date/time, mode, sound, face, language) | – |
 | Timer ring | pause / resume (dismiss when done or showing a smiley) | cancel the timer (shows its smiley for 6 s) |
 | Toothbrush ring | – while brushing (dismiss when done or showing a smiley) | dismiss the timer (shows its smiley for 6 s) |
 | **+** button / empty slot | add another timer | – |
+| Shower screen | dismiss | – |
 
 Swipe left or right on the idle clock to cycle clock faces, and up for the
-[Christmas countdown](#christmas-countdown) (swipe down to return). A press only counts as a tap if the finger
+[Christmas countdown](#christmas-countdown) (swipe down to return). Swipe down on the clock for the
+[shower screen](#orasamphiro-digital-hand-shower) above it; tap or swipe up to dismiss. A press only counts as a tap if the finger
 stays within ~24 px, so a swipe never starts a timer by accident.
 
-**Settings** lets you set the time (hold the arrows to repeat), switch countdown/count-up,
+**Settings** lets you set the time (hold the arrows to repeat) and date (choose day, month, and year),
+switch countdown/count-up,
 mute the buzzer, set the screen brightness (25–100 %, applied immediately; dimming and the
 screensaver scale with it), turn the Christmas faces' custom font on/off (**Aa ✓ / ✕**), fly the
 birthday flags today (Dannebrog **✓ / ✕**, off again at midnight), choose the
-brushing time (**🔔 2:00 / 1:40 / 1:00 / 0:40**) and change
-the language. Settings are stored in flash (NVS); the time is
-written to the RTC.
+brushing time (**🔔 2:00 / 1:40 / 1:00 / 0:40**), manage theme order and enabled states, and change
+the language. Settings are stored in flash (NVS); the selected date and time are written to the RTC
+when you tap **Done**.
 
 > **Keeping time without power:** the RTC only survives power loss with a rechargeable cell
 > connected to the board's *RTC battery header*. Without one, the firmware seeds the
-> clock from the firmware build time on first boot – just correct it in settings.
+> clock from the firmware build time on first boot – just correct the date and time in settings.
 
 ## Oral-B toothbrushes
 
@@ -192,15 +263,53 @@ pairs, so the Oral-B app keeps working normally and nothing needs to be set up.
 - **Pressure colors:** the passive advertisement only carries a "too hard" flag. The brush's
   white/green distinction (too soft vs. optimal) is only available over an active GATT connection,
   so the ring stays neutral white instead of turning green.
+- **Battery warnings (not implemented):** battery level is not available through the current
+  passive advertisement integration. A below-20% warning after brushing would require an
+  active Bluetooth GATT connection to read the battery level, which may conflict with the Oral-B app.
 - BLE scanning uses the NimBLE host built into ESP-IDF. Protocol details are based on the open-source
   [oralb-ble](https://github.com/Bluetooth-Devices/oralb-ble) parser.
 
+## Oras/Amphiro digital hand shower
+
+The shared passive BLE scan also listens for the DHS manufacturer ID `0xFAEE`, using the
+19-byte advertisement payload documented by
+[hass-amphiro-ble](https://github.com/chkuendig/hass-amphiro-ble). No connection or pairing is needed.
+The first compatible shower detected after boot is tracked; other shower addresses are ignored.
+Unrecognised payload formats are logged, not guessed.
+
+- Water flow automatically opens a screen **above the clock**, using the selected face's artwork
+  and colours. It shows temperature in Celsius, estimated flow in L/min, and accumulated litres.
+  Flow is calculated from changes in turbine pulses (2560 per litre) and device elapsed seconds;
+  it displays `--` until two usable readings arrive.
+- Automatic switching is deferred during brushing or Settings. A brushing timer starting while
+  the shower screen is open temporarily returns to the timers; the shower can reopen afterwards.
+  Shower activity wakes the display and prevents dimming while its readings are visible.
+- Advertisements have no verified explicit end-of-shower flag. **15 seconds without volume
+  progress** is treated as stopped, including repeated unchanged broadcasts. Temperature and
+  total remain for **three minutes** afterwards, or until tapped/swiped away. Temperature is the
+  last reported value, not a calculated average.
+- Restarting within that hold continues the accumulated litres, even if the DHS increments its
+  session number and resets its counters. After expiry or dismissal, a new DHS session starts a
+  fresh total. Dismissing an ongoing session prevents its advertisements from reopening the screen.
+- Swipe down on the idle clock to open it manually; without current readings it shows a waiting
+  message. The Christmas countdown remains below the clock.
+
+The decoder is verified against the integration's sample packets, not yet against this Oras unit
+or a hardware firmware build. Other Amphiro payload variants may require captured advertisements.
+
+| Live shower | Retained summary |
+| :---: | :---: |
+| ![Live shower](docs/screens/da/30-shower-live.svg) | ![Shower summary](docs/screens/da/31-shower-finished.svg) |
+
 ## Previews
 
-- `docs/screens/*.svg` – static screenshots (regenerate with `node preview/render.js`)
+- `docs/screens/*.svg` – static screenshots (regenerate with `node preview/render.js`).
+  The five new faces also have captured PNG previews in `docs/screens/da/`; recapture these from
+  the corresponding SVGs in a browser after changing their artwork.
 - `preview/index.html` – interactive simulator: open it in a browser, click/hold on the screen,
   preview the long-idle screensaver, speed up time, hear the buzzer patterns and switch two virtual
-  Oral-B brushes on/off.
+  Oral-B brushes on/off. The Oras DHS controls simulate start/stop, flow and temperature through the
+  shower advertisement parser, including resuming within the three-minute hold.
 
 The preview (`preview/sim.js`) is a port of the timer logic, scene animations, layout and drawing
 code, so the screenshots match the device geometry. Keep it in sync when changing the UI.
@@ -219,6 +328,7 @@ pio run -e waveshare_28c                 # build (the default environment)
 pio run -e waveshare_28c -t upload       # flash via the USB-C "UART" port
 pio device monitor -e waveshare_28c      # serial log at 115200 baud
 pio test -e native                       # unit tests for the timer logic (needs a host C compiler)
+node --test test/test_preview.js          # preview themes, date and Christmas countdown tests
 ```
 
 If the upload doesn't start automatically, hold **BOOT**, tap **RESET**, release **BOOT** and retry.
@@ -251,9 +361,11 @@ main/                     ESP-IDF component that builds src/ (CMakeLists, idf_co
                           with the LVGL dependency, Kconfig "Toothbrush timer" menu)
 lib/brush_core/           platform-independent logic (unit tested; also an ESP-IDF component)
   brush_core.*            timers, 30 s marks, screen layout
+  brush_faces.*           ordered theme entries, enabled states and cycling (stable face IDs)
   brush_scene.*           animated scene: tweens/easing between layouts, ring pulses
   brush_i18n.*            English/Danish strings and date format
   brush_oralb.*           Oral-B advertisement parser + brush-to-timer tracking
+  brush_shower.*          Oras/Amphiro decoder, flow calculation and retained shower totals
 src/main.cpp              app_main + UI task, LVGL glue, timekeeping, settings (NVS), app actions
 src/board/                hardware drivers
   pins.h                  pin map (from the board schematic)
@@ -264,14 +376,15 @@ src/board/                hardware drivers
   touch.*                 GT911 touch controller
   rtc_pcf85063.*          PCF85063 real-time clock
   buzzer.*                buzzer sound patterns (FreeRTOS task)
-  oralb_scanner.*         passive BLE scan (ESP-IDF NimBLE) for Oral-B advertisements
+  oralb_scanner.*         shared passive BLE scan for Oral-B and Oras/Amphiro advertisements
 src/ui/                   LVGL user interface
   lv_compat.h             small LVGL 9 helpers
   seg_digits.*            scalable segment-style digits (custom drawn)
   brush_icon.*            scalable toothbrush icon (custom drawn)
   ui.*                    idle clock, adaptive timer rings, settings and Christmas countdown screens
   fonts/                  Montserrat 14/20/28 with ÆØÅæøå + LVGL symbols, Berkshire Swash / Fredoka /
-                          Cinzel Decorative clock + date fonts for the Christmas faces (generated)
+                          Cinzel Decorative / Mountains of Christmas / Kalam / Alfa Slab One /
+                          Playfair Display clock + date fonts for the festive faces (generated)
 test/test_brush_core/     Unity tests for lib/brush_core
 preview/                  browser simulator + SVG screenshot renderer
 ```
@@ -292,7 +405,8 @@ Tunables (durations, brightness, dimming, default language) are at the top of `s
 colors and layout are in `src/ui/ui.cpp` and `lib/brush_core/src/brush_core.c`.
 
 Montserrat is licensed under the SIL Open Font License 1.1 and FontAwesome Free under the
-SIL OFL 1.1 (fonts); both are redistributed by LVGL. Berkshire Swash, Fredoka and Cinzel Decorative (SIL OFL 1.1) come
+SIL OFL 1.1 (fonts); both are redistributed by LVGL. Berkshire Swash, Fredoka, Cinzel Decorative,
+Mountains of Christmas, Kalam, Alfa Slab One and Playfair Display (SIL OFL 1.1) come
 from Google Fonts via [Fontsource](https://fontsource.org/); see `preview/fonts/*-LICENSE.txt`.
 
 ## Translations and fonts
@@ -312,9 +426,12 @@ npx lv_font_conv@1.5.2 --no-compress --no-prefilter --bpp 4 --size 20 \
   --format lvgl --force-fast-kern-format --lv-include lvgl.h -o tb_font_20.c
 ```
 
-The Christmas faces use **Berkshire Swash** (Christmas, Woven Heart, and the countdown screen),
-**Cinzel Decorative** Bold (Reindeer) and **Fredoka** (Candy Cane) for the idle clock and the date;
-the small hint stays in Montserrat for legibility.
+The festive faces use **Berkshire Swash** (Christmas and Woven Heart),
+**Cinzel Decorative** Bold (Reindeer, Santa's Sleigh and Fairytale Party) and **Fredoka** (Candy Cane,
+Gingerbread Village, Christmas Tree, Snowy Tree and Space Party) for the idle clock and the date;
+the card-inspired faces use **Mountains of Christmas** Bold (Jolly Snowman), **Kalam** Bold (Snowman
+Trio), **Alfa Slab One** (Rustic Wood) and **Playfair Display** ExtraBold (Christmas Carol);
+the countdown uses the matching face's font, and the small hint stays in Montserrat for legibility.
 The clock fonts contain only `0-9` and `:`, sized so the widest time clears the settings gear
 (`preview/fonts.html` compares other candidates). Regenerate from the Fontsource WOFF files
 (`npm pack @fontsource/berkshire-swash @fontsource/fredoka @fontsource/cinzel-decorative`, files in
@@ -330,8 +447,14 @@ npx lv_font_conv@1.5.2 --no-compress --no-prefilter --bpp 4 --size 28 \
 # Fredoka: same with fredoka-latin-600-normal.woff, --size 130 (clock) and 28 (date)
 # Cinzel Decorative: same with cinzel-decorative-latin-700-normal.woff, --size 110 (clock) and 28 (date)
 # Countdown's bigger "1" on the last day: Berkshire Swash, --size 170 -r 0x31 -o tb_font_berkshire_one.c
+# Card-inspired faces (lv_font_conv@1.5.3), clock / date sizes:
+#   mountains-of-christmas-latin-700-normal.woff 150 / 28 -> tb_font_mountains_*.c
+#   kalam-latin-700-normal.woff                  126 / 28 -> tb_font_kalam_*.c
+#   alfa-slab-one-latin-400-normal.woff          104 / 28 -> tb_font_alfa_*.c
+#   playfair-display-latin-800-normal.woff       112 / 28 -> tb_font_playfair_*.c
 ```
 
-lv_font_conv writes LVGL 8 code: in the generated file, wrap the `cache` declaration and the
+lv_font_conv 1.5.2 writes LVGL 8 code: in the generated file, wrap the `cache` declaration and the
 `.cache = &cache` member in `#if LVGL_VERSION_MAJOR == 8` (LVGL 9 has no glyph cache there), and make
 the `font_dsc` guard `#if LVGL_VERSION_MAJOR >= 8` – compare with an existing `tb_font_*.c`.
+Version 1.5.3 already emits these LVGL 9 guards.

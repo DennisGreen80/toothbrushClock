@@ -5,7 +5,9 @@
 #include <time.h>
 
 #include "brush_core.h"
+#include "brush_faces.h"
 #include "brush_i18n.h"
+#include "brush_shower.h"
 
 enum ClockFace : uint8_t {
     CLOCK_FACE_CLASSIC = 0,
@@ -16,8 +18,20 @@ enum ClockFace : uint8_t {
     CLOCK_FACE_REINDEER,
     CLOCK_FACE_HEART,
     CLOCK_FACE_CANDY,
+    CLOCK_FACE_GINGERBREAD,
+    CLOCK_FACE_SLEIGH,
+    CLOCK_FACE_TREE,
+    CLOCK_FACE_SPACE_PARTY,
+    CLOCK_FACE_FAIRYTALE,
+    CLOCK_FACE_SNOW_TREE,
+    CLOCK_FACE_SNOWMAN,
+    CLOCK_FACE_SNOWMEN,
+    CLOCK_FACE_RUSTIC,
+    CLOCK_FACE_CAROL,
     CLOCK_FACE_COUNT,
 };
+
+static_assert(CLOCK_FACE_COUNT == BRUSH_FACE_COUNT, "Update the face list when adding a clock face");
 
 struct UiSettings {
     bool count_up;
@@ -25,9 +39,10 @@ struct UiSettings {
     brush_lang_t lang;
     ClockFace clock_face;
     uint8_t brightness; // percent of the normal backlight levels: 25, 50, 75 or 100
-    bool custom_font;   // Christmas faces use their own font for the clock and date
+    bool custom_font;   // festive faces use their own font for the clock and date
     uint16_t duration_s; // brushing time: 120, 100, 60 or 40 seconds
     uint32_t flags_date; // YYYYMMDD the birthday flags were switched on for (only that day), 0 = off
+    brush_faces_t faces; // ordered entries, including disabled faces
 };
 
 // Calendar date as YYYYMMDD, as stored in UiSettings::flags_date.
@@ -36,7 +51,7 @@ inline uint32_t ui_date_key(const struct tm &t)
     return (uint32_t)(t.tm_year + 1900) * 10000u + (uint32_t)(t.tm_mon + 1) * 100u + (uint32_t)t.tm_mday;
 }
 
-void ui_init(brush_core_t *core, uint32_t now_ms);
+void ui_init(brush_core_t *core, shower_tracker_t *shower, uint32_t now_ms);
 // Call from loop(): every frame while ui_animating(), otherwise every ~50 ms.
 void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_second,
                const UiSettings &settings, bool screensaver);

@@ -20,6 +20,7 @@ constexpr uint16_t SCAN_WINDOW_MS = 100;
 constexpr int QUEUE_LEN = 16;
 
 QueueHandle_t s_queue = nullptr;
+QueueHandle_t s_shower_queue = nullptr;
 
 void start_scan();
 
@@ -34,6 +35,16 @@ int gap_event(struct ble_gap_event *event, void *)
     }
     struct ble_hs_adv_fields fields;
     if (ble_hs_adv_parse_fields(&fields, event->disc.data, event->disc.length_data) != 0 || !fields.mfg_data) {
+        return 0;
+    }
+    if (fields.mfg_data_len >= 2 && fields.mfg_data[0] == 0xEE && fields.mfg_data[1] == 0xFA) {
+        ShowerAdvertisement shower;
+        if (!brush_shower_parse(fields.mfg_data, fields.mfg_data_len, &shower.adv)) {
+            ESP_LOGW(TAG, "unsupported Amphiro manufacturer payload (%u bytes)", fields.mfg_data_len);
+            return 0;
+        }
+        memcpy(shower.addr, event->disc.addr.val, 6);
+        xQueueSend(s_shower_queue, &shower, 0);
         return 0;
     }
     OralbAdvertisement item;
@@ -75,6 +86,11 @@ void host_task(void *)
 void oralb_scanner_start()
 {
     s_queue = xQueueCreate(QUEUE_LEN, sizeof(OralbAdvertisement));
+    s_shower_queue = xQueueCreate(QUEUE_LEN, sizeof(ShowerAdvertisement));
+    if (!s_queue || !s_shower_queue) {
+        ESP_LOGE(TAG, "BLE advertisement queue allocation failed");
+        return;
+    }
     if (nimble_port_init() != ESP_OK) {
         ESP_LOGE(TAG, "NimBLE init failed");
         return;
@@ -87,4 +103,9 @@ void oralb_scanner_start()
 bool oralb_scanner_poll(OralbAdvertisement *out)
 {
     return s_queue && xQueueReceive(s_queue, out, 0) == pdTRUE;
+}
+
+bool shower_scanner_poll(ShowerAdvertisement *out)
+{
+    return s_shower_queue && xQueueReceive(s_shower_queue, out, 0) == pdTRUE;
 }

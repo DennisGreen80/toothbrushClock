@@ -52,8 +52,9 @@ constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 // ---- State -------------------------------------------------------------------------------
 brush_core_t s_core;
 oralb_tracker_t s_oralb;
+shower_tracker_t s_shower;
 nvs_handle_t s_nvs = 0;
-UiSettings s_settings = {false, true, DEFAULT_LANG, CLOCK_FACE_CLASSIC, 100, true, DEFAULT_DURATION_S, 0};
+UiSettings s_settings = {false, true, DEFAULT_LANG, CLOCK_FACE_CLASSIC, 100, true, DEFAULT_DURATION_S, 0, {}};
 
 uint32_t s_last_activity_ms = 0;
 uint8_t s_brightness = 0;
@@ -238,6 +239,31 @@ void load_settings()
     const uint16_t duration = nvs_u16("duration", DEFAULT_DURATION_S);
     s_settings.duration_s = duration >= 20 && duration <= 600 ? duration : DEFAULT_DURATION_S;
     s_settings.flags_date = nvs_u32("flags_date", 0);
+    brush_faces_init(&s_settings.faces);
+    if (s_nvs) {
+        uint8_t entries[BRUSH_FACE_COUNT * 2];
+        size_t len = sizeof(entries);
+        const esp_err_t err = nvs_get_blob(s_nvs, "face_list", entries, &len);
+        if (err == ESP_OK && len > 0 && len % 2 == 0 && len <= sizeof(entries)) {
+            brush_face_entry_t saved[BRUSH_FACE_COUNT];
+            const size_t count = len / 2;
+            bool valid_flags = true;
+            for (size_t i = 0; i < count; i++) {
+                saved[i] = {entries[2 * i], entries[2 * i + 1] != 0};
+                valid_flags = valid_flags && entries[2 * i + 1] <= 1;
+            }
+            if (!valid_flags || !brush_faces_restore(&s_settings.faces, saved, count)) {
+                ESP_LOGW(TAG, "invalid saved face list; restoring default order");
+            }
+        } else if (err != ESP_ERR_NVS_NOT_FOUND) {
+            ESP_LOGW(TAG, "loading face list failed (%s, length %u); restoring defaults",
+                     esp_err_to_name(err), (unsigned)len);
+        }
+    }
+    if (!brush_faces_is_enabled(&s_settings.faces, s_settings.clock_face)) {
+        s_settings.clock_face = static_cast<ClockFace>(
+            brush_faces_next(&s_settings.faces, s_settings.clock_face, true));
+    }
 }
 
 void save_settings()
@@ -253,6 +279,15 @@ void save_settings()
     nvs_set_u8(s_nvs, "custom_font", s_settings.custom_font);
     nvs_set_u16(s_nvs, "duration", (uint16_t)s_settings.duration_s);
     nvs_set_u32(s_nvs, "flags_date", s_settings.flags_date);
+    uint8_t entries[BRUSH_FACE_COUNT * 2];
+    for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
+        entries[2 * i] = s_settings.faces.entries[i].id;
+        entries[2 * i + 1] = s_settings.faces.entries[i].enabled;
+    }
+    const esp_err_t face_err = nvs_set_blob(s_nvs, "face_list", entries, sizeof(entries));
+    if (face_err != ESP_OK) {
+        ESP_LOGW(TAG, "saving face list failed (%s)", esp_err_to_name(face_err));
+    }
     if (nvs_commit(s_nvs) != ESP_OK) {
         ESP_LOGW(TAG, "saving settings failed");
     }
@@ -261,12 +296,13 @@ void save_settings()
 // Eases the backlight towards its target 1 % at a time (smooth wake/dim, fade-in on boot).
 bool screensaver_active(uint32_t now_ms)
 {
-    return s_core.count == 0 && now_ms - s_last_activity_ms >= SCREENSAVER_AFTER_MS;
+    return s_core.count == 0 && !brush_shower_visible(&s_shower, now_ms) &&
+           now_ms - s_last_activity_ms >= SCREENSAVER_AFTER_MS;
 }
 
 uint8_t backlight_level(uint32_t now_ms)
 {
-    if (s_core.count != 0) {
+    if (s_core.count != 0 || brush_shower_visible(&s_shower, now_ms)) {
         return BRIGHTNESS_ACTIVE;
     }
     const uint32_t idle_ms = now_ms - s_last_activity_ms;
@@ -339,6 +375,18 @@ void handle_oralb(uint32_t now_ms)
     handle_oralb_action(brush_oralb_tick(&s_oralb, &s_core, now_ms), now_ms);
 }
 
+void handle_shower(uint32_t now_ms)
+{
+    ShowerAdvertisement item;
+    while (shower_scanner_poll(&item)) {
+        brush_shower_on_adv(&s_shower, item.addr, &item.adv, now_ms);
+    }
+    brush_shower_tick(&s_shower, now_ms);
+    if (brush_shower_visible(&s_shower, now_ms)) {
+        s_last_activity_ms = now_ms;
+    }
+}
+
 } // namespace
 
 // ---- Actions from the UI ----------------------------------------------------------------------
@@ -377,8 +425,8 @@ void app_open_settings()
 
 void app_change_clock_face(bool next)
 {
-    const int step = next ? 1 : CLOCK_FACE_COUNT - 1;
-    s_settings.clock_face = static_cast<ClockFace>((s_settings.clock_face + step) % CLOCK_FACE_COUNT);
+    s_settings.clock_face = static_cast<ClockFace>(
+        brush_faces_next(&s_settings.faces, s_settings.clock_face, next));
     save_settings();
 }
 
@@ -440,7 +488,8 @@ void setup()
     brush_init(&s_core, &cfg);
 
     init_lvgl();
-    ui_init(&s_core, millis());
+    brush_shower_init(&s_shower);
+    ui_init(&s_core, &s_shower, millis());
 
     // Render the first frame before the backlight fades in to avoid a flash of garbage.
     struct tm now;
@@ -461,6 +510,7 @@ void loop()
     const uint32_t now = millis();
 
     handle_oralb(now);
+    handle_shower(now);
     handle_core_events(now);
     if (s_core.count == 0) {
         s_core.first_color = (uint8_t)(esp_random() % BRUSH_MAX_TIMERS); // first timer gets a random color

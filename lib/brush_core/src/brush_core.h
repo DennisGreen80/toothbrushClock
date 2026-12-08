@@ -82,7 +82,8 @@ bool brush_remove(brush_core_t *c, int index);
  * Returns true if the timer is now held, false if it was removed or the index is invalid. */
 bool brush_finish(brush_core_t *c, int index, uint32_t now_ms);
 /* How well the timer was brushed: 0 = under a quarter of the target, 1 = under half,
- * 2 = up to three quarters, 3 = more (with 2:00: <30 s, 30-59 s, 60-90 s, 91-120 s). */
+ * 2 = under three quarters, 3 = under the target, 4 = target reached
+ * (with 2:00: <30 s, 30-59 s, 60-89 s, 90-119 s, 120 s+). */
 uint8_t brush_rating(const brush_core_t *c, int index, uint32_t now_ms);
 /* Freezes or unfreezes a timer's time. Works for running/paused and finished timers.
  * Returns true if anything changed. */

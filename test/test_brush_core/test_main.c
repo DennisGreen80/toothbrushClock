@@ -2,9 +2,11 @@
 #include <unity.h>
 
 #include "brush_core.h"
+#include "brush_faces.h"
 #include "brush_i18n.h"
 #include "brush_oralb.h"
 #include "brush_scene.h"
+#include "brush_shower.h"
 
 static brush_core_t core;
 static brush_event_t ev[8];
@@ -118,6 +120,7 @@ static void test_set_duration_moves_marks_to_quarters(void)
     TEST_ASSERT_EQUAL_INT(BEV_DONE, ev[0].type);
     TEST_ASSERT_EQUAL_UINT8(2, brush_rating(&core, 0, 25000)); /* quarters of 40 s: 25 s is in 20-30 s */
     TEST_ASSERT_EQUAL_UINT8(3, brush_rating(&core, 0, 31000));
+    TEST_ASSERT_EQUAL_UINT8(4, brush_rating(&core, 0, 40000));
 }
 
 static void test_first_color_is_used_only_when_no_timers_run(void)
@@ -136,9 +139,11 @@ static void test_rating_thresholds(void)
     TEST_ASSERT_EQUAL_UINT8(1, brush_rating(&core, 0, 30000));
     TEST_ASSERT_EQUAL_UINT8(1, brush_rating(&core, 0, 59999));
     TEST_ASSERT_EQUAL_UINT8(2, brush_rating(&core, 0, 60000));
-    TEST_ASSERT_EQUAL_UINT8(2, brush_rating(&core, 0, 90999));
-    TEST_ASSERT_EQUAL_UINT8(3, brush_rating(&core, 0, 91000));
-    TEST_ASSERT_EQUAL_UINT8(3, brush_rating(&core, 0, 150000));
+    TEST_ASSERT_EQUAL_UINT8(2, brush_rating(&core, 0, 89999));
+    TEST_ASSERT_EQUAL_UINT8(3, brush_rating(&core, 0, 90000));
+    TEST_ASSERT_EQUAL_UINT8(3, brush_rating(&core, 0, 119999));
+    TEST_ASSERT_EQUAL_UINT8(4, brush_rating(&core, 0, 120000));
+    TEST_ASSERT_EQUAL_UINT8(4, brush_rating(&core, 0, 150000));
 }
 
 static void test_finish_freezes_then_clears_after_hold(void)
@@ -365,9 +370,13 @@ static void test_date_format_per_language(void)
 {
     char buf[40];
     brush_format_date(BRUSH_LANG_EN, 1, 23, 10, buf, sizeof(buf));
-    TEST_ASSERT_EQUAL_STRING("Monday, 23 Nov", buf);
+    TEST_ASSERT_EQUAL_STRING("Monday, 23 November", buf);
     brush_format_date(BRUSH_LANG_DA, 6, 5, 4, buf, sizeof(buf));
-    TEST_ASSERT_EQUAL_STRING("L\xC3\xB8rdag 5. maj", buf); /* "Lørdag 5. maj" */
+    TEST_ASSERT_EQUAL_STRING("l\xC3\xB8rdag d. 5 maj", buf);
+    brush_format_date(BRUSH_LANG_DA, 1, 7, 11, buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("mandag d. 7 december", buf);
+    brush_format_date(BRUSH_LANG_DA, 4, 30, 8, buf, sizeof(buf));
+    TEST_ASSERT_EQUAL_STRING("torsdag d. 30 september", buf);
 }
 
 static void test_xmas_countdown_phases(void)
@@ -523,6 +532,132 @@ static void test_oralb_cancelled_timer_stays_frozen_and_is_not_recreated(void)
     TEST_ASSERT_EQUAL_UINT8(0, core.count);
 }
 
+static void test_face_order_skips_disabled_entries_in_both_directions(void)
+{
+    brush_faces_t faces;
+    brush_faces_init(&faces);
+    TEST_ASSERT_TRUE(brush_faces_move(&faces, 3, true));
+    TEST_ASSERT_TRUE(brush_faces_move(&faces, 2, true));
+    TEST_ASSERT_TRUE(brush_faces_toggle(&faces, 2)); /* disable Synthwave, not its new position's ID */
+    TEST_ASSERT_EQUAL_UINT8(3, brush_faces_next(&faces, 0, true));
+    TEST_ASSERT_EQUAL_UINT8(2, brush_faces_next(&faces, 3, true));
+    TEST_ASSERT_EQUAL_UINT8(3, brush_faces_next(&faces, 2, false));
+    TEST_ASSERT_EQUAL_UINT8(BRUSH_FACE_COUNT - 1, brush_faces_next(&faces, 0, false));
+    TEST_ASSERT_EQUAL_UINT8(0, brush_faces_next(&faces, BRUSH_FACE_COUNT - 1, true));
+    TEST_ASSERT_FALSE(brush_faces_move(&faces, 0, true));
+    TEST_ASSERT_FALSE(brush_faces_move(&faces, BRUSH_FACE_COUNT - 1, false));
+    TEST_ASSERT_TRUE(brush_faces_valid(&faces));
+}
+
+static void test_face_list_keeps_one_enabled_and_can_reenable(void)
+{
+    brush_faces_t faces;
+    brush_faces_init(&faces);
+    for (int i = 1; i < BRUSH_FACE_COUNT; i++) {
+        TEST_ASSERT_TRUE(brush_faces_toggle(&faces, i));
+    }
+    TEST_ASSERT_FALSE(brush_faces_toggle(&faces, 0));
+    TEST_ASSERT_EQUAL_UINT8(0, brush_faces_next(&faces, 0, true));
+    TEST_ASSERT_EQUAL_UINT8(0, brush_faces_next(&faces, 0, false));
+    TEST_ASSERT_TRUE(brush_faces_toggle(&faces, 3));
+    TEST_ASSERT_TRUE(brush_faces_toggle(&faces, 0));
+    TEST_ASSERT_EQUAL_UINT8(3, brush_faces_next(&faces, 0, true));
+    TEST_ASSERT_TRUE(brush_faces_is_enabled(&faces, 3));
+    TEST_ASSERT_FALSE(brush_faces_is_enabled(&faces, 0));
+}
+
+static void test_face_list_rejects_corrupt_saved_configuration(void)
+{
+    brush_faces_t faces;
+    brush_faces_init(&faces);
+    faces.entries[1].id = 0;
+    TEST_ASSERT_FALSE(brush_faces_valid(&faces));
+    faces.entries[1].id = BRUSH_FACE_COUNT;
+    TEST_ASSERT_FALSE(brush_faces_valid(&faces));
+    brush_faces_init(&faces);
+    for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
+        faces.entries[i].enabled = false;
+    }
+    TEST_ASSERT_FALSE(brush_faces_valid(&faces));
+}
+
+static void test_old_face_list_appends_new_faces_without_changing_old_ids_or_flags(void)
+{
+    brush_face_entry_t old[] = {{3, true}, {0, false}, {1, true}, {2, true},
+                               {4, false}, {5, true}, {6, true}, {7, true}};
+    brush_faces_t faces;
+    TEST_ASSERT_TRUE(brush_faces_restore(&faces, old, 8));
+    TEST_ASSERT_EQUAL_UINT8(3, faces.entries[0].id);
+    TEST_ASSERT_EQUAL_UINT8(0, faces.entries[1].id);
+    TEST_ASSERT_FALSE(brush_faces_is_enabled(&faces, 0));
+    TEST_ASSERT_FALSE(brush_faces_is_enabled(&faces, 4));
+    for (int i = 8; i < BRUSH_FACE_COUNT; i++) {
+        TEST_ASSERT_EQUAL_UINT8(i, faces.entries[i].id);
+        TEST_ASSERT_TRUE(faces.entries[i].enabled);
+    }
+    TEST_ASSERT_TRUE(brush_faces_valid(&faces));
+    old[1].id = 3;
+    TEST_ASSERT_FALSE(brush_faces_restore(&faces, old, 8));
+    TEST_ASSERT_TRUE(brush_faces_valid(&faces));
+}
+
+static void test_shower_parse_flow_and_summary_expiry(void)
+{
+    uint8_t mfg[] = {0xEE, 0xFA, 0, 0, 8, 0, 39, 0, 0, 39, 0, 0x4E, 0x75,
+                     43, 0, 0x2C, 0x32, 0x41, 0, 0, 0};
+    shower_adv_t adv;
+    TEST_ASSERT_TRUE(brush_shower_parse(mfg, sizeof(mfg), &adv));
+    TEST_ASSERT_EQUAL_UINT16(8, adv.session);
+    TEST_ASSERT_EQUAL_UINT16(39, adv.seconds);
+    TEST_ASSERT_EQUAL_UINT32(20085, adv.pulses);
+    TEST_ASSERT_EQUAL_UINT8(43, adv.temperature_c);
+    TEST_ASSERT_FALSE(brush_shower_parse(mfg, sizeof(mfg) - 1, &adv));
+    mfg[20] = 1;
+    TEST_ASSERT_FALSE(brush_shower_parse(mfg, sizeof(mfg), &adv));
+    shower_tracker_t shower;
+    brush_shower_init(&shower);
+    const uint8_t addr[6] = {1, 2, 3, 4, 5, 6};
+    brush_shower_on_adv(&shower, addr, &adv, 0);
+    adv.seconds++;
+    adv.pulses += 256;
+    brush_shower_on_adv(&shower, addr, &adv, 1000);
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, 6.0f, shower.flow_lpm);
+    brush_shower_on_adv(&shower, addr, &adv, 14000);
+    brush_shower_tick(&shower, 1000 + SHOWER_STOP_MS);
+    TEST_ASSERT_FALSE(shower.running);
+    const uint32_t expiry = 1000 + SHOWER_STOP_MS + SHOWER_HOLD_MS;
+    TEST_ASSERT_TRUE(brush_shower_visible(&shower, expiry - 1));
+    brush_shower_tick(&shower, expiry);
+    TEST_ASSERT_FALSE(brush_shower_visible(&shower, expiry));
+}
+
+static void test_shower_resume_merges_sessions_and_dismissal_suppresses_reopening(void)
+{
+    shower_tracker_t shower;
+    brush_shower_init(&shower);
+    const uint8_t addr[6] = {1, 2, 3, 4, 5, 6};
+    shower_adv_t adv = {1, 60, 8 * 2560, 38};
+    brush_shower_on_adv(&shower, addr, &adv, 0);
+    brush_shower_tick(&shower, SHOWER_STOP_MS);
+    adv.session = 2;
+    adv.seconds = 5;
+    adv.pulses = 2560;
+    brush_shower_on_adv(&shower, addr, &adv, 20000);
+    TEST_ASSERT_EQUAL_UINT64(9 * 2560, shower.total_pulses);
+    TEST_ASSERT_TRUE(shower.running);
+    brush_shower_dismiss(&shower);
+    adv.seconds++;
+    adv.pulses += 256;
+    brush_shower_on_adv(&shower, addr, &adv, 21000);
+    TEST_ASSERT_FALSE(brush_shower_visible(&shower, 21000));
+    TEST_ASSERT_FALSE(shower.pending);
+    adv.session++;
+    adv.pulses = 2560;
+    brush_shower_on_adv(&shower, addr, &adv, 22000);
+    TEST_ASSERT_EQUAL_UINT64(2560, shower.total_pulses);
+    TEST_ASSERT_TRUE(shower.pending);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -554,5 +689,11 @@ int main(void)
     RUN_TEST(test_oralb_silence_pauses_and_finished_timer_freezes);
     RUN_TEST(test_oralb_dismissed_timer_is_not_recreated_and_brushes_are_independent);
     RUN_TEST(test_oralb_cancelled_timer_stays_frozen_and_is_not_recreated);
+    RUN_TEST(test_face_order_skips_disabled_entries_in_both_directions);
+    RUN_TEST(test_face_list_keeps_one_enabled_and_can_reenable);
+    RUN_TEST(test_face_list_rejects_corrupt_saved_configuration);
+    RUN_TEST(test_old_face_list_appends_new_faces_without_changing_old_ids_or_flags);
+    RUN_TEST(test_shower_parse_flow_and_summary_expiry);
+    RUN_TEST(test_shower_resume_merges_sessions_and_dismissal_suppresses_reopening);
     return UNITY_END();
 }
