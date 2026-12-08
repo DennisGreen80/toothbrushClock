@@ -47,8 +47,9 @@
   const TIERS = [
     { seconds: 24, title: 'Under 30 s', text: 'Straight mouth', mouth: 'M195 292 L285 292' },
     { seconds: 45, title: '30–59 s', text: 'Half smile (right side)', mouth: 'M195 292 L248 292 A36 36 0 0 0 284 256' },
-    { seconds: 75, title: '60–90 s', text: 'Smile', mouth: SMILE },
-    { seconds: 120, title: '91–120 s', text: 'Smile with star eyes', mouth: SMILE, stars: true },
+    { seconds: 75, title: '60–89 s', text: 'Smile', mouth: SMILE },
+    { seconds: 105, title: '90–119 s', text: 'Open grin', mouth: 'M204 264 L276 264 A36 36 0 0 1 204 264' },
+    { seconds: 120, title: 'Completed (2:00)', text: 'Smile with star eyes', mouth: SMILE, stars: true },
   ];
 
   const lerp = (a, b, t) => a + (b - a) * t;

@@ -4,7 +4,7 @@
 //   node preview/render.js
 const fs = require('fs');
 const path = require('path');
-const { BrushCore, BrushScene, OralbTracker, parseOralb, oralbAdvert, renderSVG, LANGS } = require('./sim.js');
+const { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, renderSVG, LANGS, defaultFaceList } = require('./sim.js');
 
 const baseDir = path.join(__dirname, '..', 'docs', 'screens');
 
@@ -12,8 +12,15 @@ const baseDir = path.join(__dirname, '..', 'docs', 'screens');
 const fontFace = (family, file, weight) =>
   `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,` +
   `${fs.readFileSync(path.join(__dirname, 'fonts', file)).toString('base64')}) format('woff2');}`;
-const fontCss = fontFace('Berkshire Swash', 'berkshire-swash.woff2', 400) + fontFace('Fredoka', 'fredoka.woff2', 600) +
-  fontFace('Cinzel Decorative', 'cinzel-decorative.woff2', 700);
+const fontCss = {
+  'Berkshire Swash': fontFace('Berkshire Swash', 'berkshire-swash.woff2', 400),
+  Fredoka: fontFace('Fredoka', 'fredoka.woff2', 600),
+  'Cinzel Decorative': fontFace('Cinzel Decorative', 'cinzel-decorative.woff2', 700),
+  'Mountains of Christmas': fontFace('Mountains of Christmas', 'mountains-of-christmas.woff2', 700),
+  Kalam: fontFace('Kalam', 'kalam.woff2', 700),
+  'Alfa Slab One': fontFace('Alfa Slab One', 'alfa-slab-one.woff2', 400),
+  'Playfair Display': fontFace('Playfair Display', 'playfair-display.woff2', 800),
+};
 
 const date = new Date(2026, 10, 23, 7, 42, 18, 400);
 const NOW = 1000000;
@@ -37,6 +44,16 @@ function coreWith(timers) {
   });
   core.tick(NOW);
   return core;
+}
+
+function demoShower(finished) {
+  const shower = new ShowerTracker();
+  const end = NOW - (finished ? SHOWER.stopMs : 0);
+  for (const [seconds, litres, now] of [[92, 12.4 - 8 / 60, end - 1000], [93, 12.4, end]]) {
+    shower.onAdv('Oras DHS', parseShower(showerAdvert({session: 1, seconds, litres, temperatureC: 38})), now);
+  }
+  shower.tick(NOW);
+  return shower;
 }
 
 const scenes = lang => ({
@@ -69,6 +86,31 @@ const scenes = lang => ({
   '21-countdown-december': { screen: 'countdown' },
   '22-countdown-christmas': { screen: 'countdown', date: new Date(2026, 11, 23, 7, 42) },
   '23-countdown-merry': { screen: 'countdown', date: new Date(2026, 11, 24, 7, 42) },
+  '24-themes': { screen: 'theme-settings', settings: { lang, clockFace: 'classic', faces: defaultFaceList(), themePage: 0 } },
+  '25-gingerbread': { screen: 'main', core: new BrushCore(), clockFace: 'gingerbread',
+    date: new Date(2026, 11, 24, 7, 42, 18, 400), birthdayDates: [[12, 24]] },
+  '26-sleigh': { screen: 'main', core: new BrushCore(), clockFace: 'sleigh',
+    date: new Date(2026, 11, 24, 7, 42, 18, 400), birthdayDates: [[12, 24]] },
+  '27-tree': { screen: 'main', core: new BrushCore(), clockFace: 'tree',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400), birthdayDates: [[12, 24]] },
+  '28-space-party': { screen: 'main', core: new BrushCore(), clockFace: 'space-party',
+    date: new Date(2026, 5, 14, 7, 42, 18, 400) },
+  '29-fairytale': { screen: 'main', core: new BrushCore(), clockFace: 'fairytale',
+    date: new Date(2026, 5, 14, 7, 42, 18, 400) },
+  '30-shower-live': { screen: 'shower', clockFace: 'tree', shower: demoShower(false) },
+  '31-shower-finished': { screen: 'shower', clockFace: 'tree', shower: demoShower(true) },
+  '32-snow-tree': { screen: 'main', core: new BrushCore(), clockFace: 'snow-tree',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400), birthdayDates: [[12, 24]] },
+  '33-snow-tree-countdown': { screen: 'countdown', clockFace: 'snow-tree',
+    date: new Date(2026, 11, 7, 7, 42, 48, 400) },
+  '34-snowman': { screen: 'main', core: new BrushCore(), clockFace: 'snowman',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '35-snowmen': { screen: 'main', core: new BrushCore(), clockFace: 'snowmen',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '36-rustic': { screen: 'main', core: new BrushCore(), clockFace: 'rustic',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '37-carol': { screen: 'main', core: new BrushCore(), clockFace: 'carol',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
 });
 
 // ---- Transition filmstrips -------------------------------------------------------------------

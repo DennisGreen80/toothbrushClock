@@ -7,6 +7,10 @@
   @font-face { font-family: 'Berkshire Swash'; src: url(fonts/berkshire-swash.woff2) format('woff2'); }
   @font-face { font-family: 'Fredoka'; src: url(fonts/fredoka.woff2) format('woff2'); font-weight: 600; }
   @font-face { font-family: 'Cinzel Decorative'; src: url(fonts/cinzel-decorative.woff2) format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Mountains of Christmas'; src: url(fonts/mountains-of-christmas.woff2) format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Kalam'; src: url(fonts/kalam.woff2) format('woff2'); font-weight: 700; }
+  @font-face { font-family: 'Alfa Slab One'; src: url(fonts/alfa-slab-one.woff2) format('woff2'); }
+  @font-face { font-family: 'Playfair Display'; src: url(fonts/playfair-display.woff2) format('woff2'); font-weight: 800; }
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: center;
          background: #0d0d0f; color: #c8c8cc; font: 14px/1.5 'Segoe UI', Helvetica, Arial, sans-serif; }
@@ -31,6 +35,8 @@
     <li><b>Tap</b> the clock to start a timer; <b>hold</b> it or tap the <b>gear</b> to open settings</li>
     <li><b>Swipe</b> left/right on the clock to change the clock face</li>
     <li><b>Swipe up</b> on the clock for the Christmas countdown, <b>down</b> to go back (returns by itself after 5 min)</li>
+    <li><b>Swipe down</b> on the clock for the shower screen; <b>tap or swipe up</b> to dismiss</li>
+    <li>In Settings, tap <b>Themes</b> to select, reorder, or enable/disable faces; keep at least one enabled</li>
     <li><b>Tap</b> a ring to pause/resume (or dismiss when done)</li>
     <li><b>Hold</b> a ring to cancel it (its smiley shows for 6 s)</li>
     <li><b>+</b> adds another timer (up to 4)</li>
@@ -42,6 +48,12 @@
   <label>Speed
     <select id="speed"><option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option></select>
   </label>
+  <h1>Oras DHS shower (simulated BLE)</h1>
+  <button type="button" id="shower-power">Start shower</button>
+  <label>Flow (L/min) <input id="shower-flow" type="range" min="2" max="15" step="0.5" value="8"></label>
+  <label>Temperature (C) <input id="shower-temperature" type="range" min="20" max="50" value="38"></label>
+  <p style="font-size:12px;color:#8e8e93">Readings stop 15 simulated seconds after water stops, then stay for 3 minutes.
+    Restart within that hold to continue the accumulated litres. Automatic switching waits for brushing or Settings.</p>
   <label><input type="checkbox" id="saver"> Preview long-idle screensaver</label>
   <button type="button" id="exit-saver" disabled>Exit screensaver</button>
   <label><input type="checkbox" id="birthday"> Preview birthday flags</label>
@@ -61,7 +73,7 @@
 </aside>
 <script src="sim.js"></script>
 <script>
-  const { BrushCore, BrushScene, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, renderSVG, SETTINGS_BUTTONS, PULSE, LANGS, CLOCK_FACES, SETTINGS_GEAR, dateKey } = window.BrushSim;
+  const { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, renderSVG, SETTINGS_BUTTONS, DATE_SETTINGS_BUTTONS, THEME_BUTTONS, THEME_ROWS, themeButtonEnabled, defaultFaceList, restoreFaceList, nextFace, toggleFace, moveFace, PULSE, LANGS, CLOCK_FACES, SETTINGS_GEAR, dateKey } = window.BrushSim;
   const LONG_PRESS_MS = 400; // mirrors LONG_PRESS_MS in src/main.cpp
   const BEZEL = 20;
   const ADV_INTERVAL_MS = 250; // simulated time between advertisements
@@ -71,9 +83,10 @@
   const SCREENSAVER_TRANSITION_MS = 1400;
   const COUNTDOWN_IDLE_MS = 5 * 60 * 1000, COUNTDOWN_SLIDE_MS = 300; // mirrors src/ui/ui.cpp
   let core, scene, tracker, brushes, simNow, lastReal, screen = 'main', slide = null;
+  let shower, showerDevice, showerHadData = false;
   let lastActivity = 0, saverLevel = 0, saverFrom = 0, saverTarget = false, saverStartReal = 0, saverSinceReal = 0;
   let forceSaver = false;
-  let prefs = { countUp: false, sound: true, lang: 'da', clockFace: 'classic', brightness: 100, customFont: true, duration: 120, flagsDate: 0 };
+  let prefs = { countUp: false, sound: true, lang: 'da', clockFace: 'classic', brightness: 100, customFont: true, duration: 120, flagsDate: 0, faces: defaultFaceList() };
   let settings = null;
   const device = document.getElementById('device');
   const logEl = document.getElementById('log');
@@ -88,6 +101,10 @@
     document.getElementById('birthday-layout').value = 'same';
     scene = new BrushScene(core, performance.now());
     tracker = new OralbTracker();
+    shower = new ShowerTracker();
+    showerDevice = { on: false, session: 0, seconds: 0, litres: 0, nextAdv: 0 };
+    showerHadData = false;
+    document.getElementById('shower-power').textContent = 'Start shower';
     brushes = ['A', 'B'].map(name => ({ name, on: false, hard: false, ms: 0, offSince: -1e9, nextAdv: 0 }));
     renderBrushControls();
   }
@@ -135,7 +152,74 @@
     }
     if (action !== 'none') log(`oral-b${name ? ' ' + name : ''}: ${action}`);
   }
+  document.getElementById('shower-power').onclick = () => {
+    showerDevice.on = !showerDevice.on;
+    if (showerDevice.on) {
+      showerDevice.session++;
+      showerDevice.seconds = showerDevice.litres = 0;
+      showerDevice.nextAdv = simNow;
+    }
+    document.getElementById('shower-power').textContent = showerDevice.on ? 'Stop shower' : 'Start shower';
+  };
+  function stepShower(dt) {
+    if (showerDevice.on) {
+      showerDevice.seconds += dt / 1000;
+      showerDevice.litres += Number(document.getElementById('shower-flow').value) * dt / 60000;
+      if (simNow >= showerDevice.nextAdv) {
+        showerDevice.nextAdv = simNow + 1000;
+        shower.onAdv('Oras DHS', parseShower(showerAdvert({ ...showerDevice,
+          temperatureC: Number(document.getElementById('shower-temperature').value) })), simNow);
+      }
+    }
+    shower.tick(simNow);
+    if (shower.visible(simNow)) {
+      exitScreensaver();
+    }
+  }
   reset();
+  try {
+    const saved = localStorage.getItem('brush-face-list');
+    if (saved) {
+      const data = JSON.parse(saved);
+      const faces = restoreFaceList(data.entries);
+      if (!faces || !CLOCK_FACES.includes(data.clockFace)) {
+        throw new Error('Invalid saved theme list');
+      }
+      prefs.faces = faces;
+      prefs.clockFace = prefs.faces.some(e => e.id === data.clockFace && e.enabled) ?
+        data.clockFace : nextFace(prefs.faces, data.clockFace);
+    }
+  } catch (error) {
+    console.error('Loading themes failed', error);
+    log('Loading saved themes failed; using defaults.');
+  }
+  syncThemeSelector();
+
+  function saveThemes() {
+    try {
+      localStorage.setItem('brush-face-list', JSON.stringify({ entries: prefs.faces, clockFace: prefs.clockFace }));
+    } catch (error) {
+      console.error('Saving themes failed', error);
+      log('Saving themes failed; changes will not survive a reload.');
+    }
+  }
+
+  function syncThemeSelector() {
+    const values = settings && screen !== 'main' && screen !== 'countdown' && screen !== 'shower' ? settings : prefs;
+    const selector = document.getElementById('clock-face');
+    const labels = { classic: 'Classic', synthwave: 'Synthwave', 'flower-power': 'Flower Power',
+      christmas: 'Christmas', nineties: '90s', reindeer: 'Reindeer', heart: 'Woven Heart', candy: 'Candy Cane',
+      gingerbread: 'Gingerbread Village', sleigh: "Santa's Sleigh", tree: 'Christmas Tree',
+      'space-party': 'Space Party', fairytale: 'Fairytale Party', 'snow-tree': 'Snowy Tree',
+      snowman: 'Jolly Snowman', snowmen: 'Snowman Trio', rustic: 'Rustic Wood', carol: 'Christmas Carol' };
+    selector.replaceChildren(...values.faces.filter(e => e.enabled).map(e => {
+      const option = document.createElement('option');
+      option.value = e.id;
+      option.textContent = labels[e.id];
+      return option;
+    }));
+    selector.value = values.clockFace;
+  }
 
   function log(msg) {
     const line = document.createElement('div');
@@ -172,6 +256,7 @@
     simNow += dt;
     lastReal = real;
     stepBrushes(dt);
+    stepShower(dt);
     // Smiley hold and auto-clear are display times, not brushing time: keep them 6 real seconds at any speed.
     const speed = Number(document.getElementById('speed').value);
     core.cfg.finishHoldMs = 6000 * speed;
@@ -182,7 +267,7 @@
       if (e.type === 'done') { beep('done'); scene.pulse(e.color, PULSE.done, real); }
       if (e.type === 'cleared') log('finished timer cleared');
     }
-    const saver = core.count === 0 && (forceSaver || simNow - lastActivity >= SCREENSAVER_AFTER_MS);
+    const saver = core.count === 0 && !shower.visible(simNow) && (forceSaver || simNow - lastActivity >= SCREENSAVER_AFTER_MS);
     if (saver !== saverTarget) {
       saverFrom = saverLevel;
       saverTarget = saver;
@@ -198,6 +283,20 @@
     if (screen === 'countdown' && (core.count > 0 || saver || simNow - lastActivity >= COUNTDOWN_IDLE_MS)) {
       slideTo('main', false);
     }
+    if (shower.pending && shower.visible(simNow) && core.count === 0 &&
+        (screen === 'main' || screen === 'countdown') && !slide) {
+      showerHadData = true;
+      shower.pending = false;
+      slideTo('shower', false);
+    }
+    if (screen === 'shower') {
+      showerHadData ||= shower.visible(simNow);
+      if (core.count > 0 || (showerHadData && !shower.visible(simNow)) ||
+          (!showerHadData && simNow - lastActivity >= SHOWER.holdMs)) {
+        if (core.count > 0 && shower.visible(simNow)) shower.pending = true;
+        slideTo('main', true);
+      }
+    }
     const date = simDate();
     const birthdayDates = document.getElementById('birthday').checked ? [[date.getMonth() + 1, date.getDate()]] : [];
     const mirrorBirthdayFlags = document.getElementById('birthday-layout').value === 'mirrored';
@@ -205,19 +304,28 @@
     if (slideState && slideState.progress >= 1) slide = null;
     device.innerHTML = renderSVG({ screen, core, scene, now: simNow, animNow: real, date, birthdayDates,
       mirrorBirthdayFlags, countUp: prefs.countUp, lang: prefs.lang, clockFace: prefs.clockFace, customFont: prefs.customFont,
-      flagsDate: prefs.flagsDate, settings, saverLevel, slide: slideState,
+      flagsDate: prefs.flagsDate, settings, shower, saverLevel, slide: slideState,
       saverElapsedMs: Math.max(0, real - saverSinceReal) });
     // Approximates the backlight level (live while choosing it in settings, like the device).
-    const pct = (settings && screen === 'settings' ? settings : prefs).brightness;
+    const pct = (settings && (screen === 'settings' || screen === 'date-settings' || screen === 'theme-settings') ? settings : prefs).brightness;
     device.style.filter = `drop-shadow(0 20px 40px rgba(0,0,0,.6)) brightness(${0.3 + 0.7 * pct / 100})`;
     requestAnimationFrame(step);
   }
 
   function hit(x, y) {
+    if (screen === 'shower') return { kind: 'shower' };
     if (screen === 'countdown') return { kind: 'countdown' };
     if (screen === 'settings') {
       const b = SETTINGS_BUTTONS.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
       return b ? { kind: 'setting', id: b.id } : null;
+    }
+    if (screen === 'date-settings') {
+      const b = DATE_SETTINGS_BUTTONS.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+      return b ? { kind: 'date-setting', id: b.id } : null;
+    }
+    if (screen === 'theme-settings') {
+      const b = THEME_BUTTONS.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+      return b && themeButtonEnabled(settings, b) ? { kind: 'theme-setting', ...b } : null;
     }
     if (core.count === 0) {
       const gear = Math.hypot(x - SETTINGS_GEAR.cx, y - SETTINGS_GEAR.cy) <= SETTINGS_GEAR.r && saverLevel < 0.3;
@@ -234,7 +342,12 @@
   function act(target, long) {
     if (!target) return;
     const fadeIn = () => device.animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-    const openSettings = () => { const d = simDate(); settings = { hour: d.getHours(), minute: d.getMinutes(), ...prefs, today: dateKey(d) }; screen = 'settings'; fadeIn(); };
+    const openSettings = () => {
+      const d = simDate();
+      settings = { hour: d.getHours(), minute: d.getMinutes(), day: d.getDate(), month: d.getMonth() + 1,
+        year: d.getFullYear(), ...prefs, faces: prefs.faces.map(e => ({ ...e })), today: dateKey(d) };
+      screen = 'settings'; fadeIn();
+    };
     switch (target.kind) {
       case 'gear':
         if (!long) openSettings();
@@ -252,8 +365,55 @@
         else if (core.timers[target.index].source === 'oralb') log('toothbrush timer: use the brush button');
         else core.togglePause(target.index, simNow);
         break;
+      case 'date-setting': {
+        const s = settings;
+        if (target.id === 'dateBack') {
+          screen = 'settings'; fadeIn();
+          break;
+        }
+        const leap = y => y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+        const monthDays = (y, m) => [31, leap(y) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+        const wrapYear = delta => { s.year = s.year + delta > 2099 ? 2024 : s.year + delta < 2024 ? 2099 : s.year + delta; };
+        const clampDay = () => { s.day = Math.min(s.day, monthDays(s.year, s.month)); };
+        if (target.id === 'dayUp') {
+          if (++s.day > monthDays(s.year, s.month)) {
+            s.day = 1;
+            if (++s.month > 12) { s.month = 1; wrapYear(1); }
+          }
+        } else if (target.id === 'dayDown') {
+          if (--s.day < 1) {
+            if (--s.month < 1) { s.month = 12; wrapYear(-1); }
+            s.day = monthDays(s.year, s.month);
+          }
+        } else if (target.id === 'monthUp') {
+          if (++s.month > 12) { s.month = 1; wrapYear(1); }
+          clampDay();
+        } else if (target.id === 'monthDown') {
+          if (--s.month < 1) { s.month = 12; wrapYear(-1); }
+          clampDay();
+        } else if (target.id === 'yearUp') { wrapYear(1); clampDay(); }
+        else if (target.id === 'yearDown') { wrapYear(-1); clampDay(); }
+        s.today = s.year * 10000 + s.month * 100 + s.day;
+        break;
+      }
+      case 'theme-setting': {
+        const s = settings, position = (s.themePage || 0) * THEME_ROWS + target.row;
+        if (target.id === 'back') { screen = 'settings'; fadeIn(); break; }
+        if (target.id === 'prev') s.themePage--;
+        else if (target.id === 'next') s.themePage++;
+        else if (target.id === 'select') s.clockFace = s.faces[position].id;
+        else if (target.id === 'toggle') {
+          toggleFace(s.faces, position);
+          if (!s.faces.some(e => e.id === s.clockFace && e.enabled)) s.clockFace = nextFace(s.faces, s.clockFace);
+        } else if (moveFace(s.faces, position, target.id === 'up')) {
+          s.themePage = Math.floor((position + (target.id === 'up' ? -1 : 1)) / THEME_ROWS);
+        }
+        syncThemeSelector();
+        break;
+      }
       case 'setting': {
         const s = settings;
+        if (target.id === 'date') { screen = 'date-settings'; fadeIn(); break; }
         const ops = {
           hourUp: () => s.hour = (s.hour + 1) % 24, hourDown: () => s.hour = (s.hour + 23) % 24,
           minUp: () => s.minute = (s.minute + 1) % 60, minDown: () => s.minute = (s.minute + 59) % 60,
@@ -262,14 +422,15 @@
           font: () => s.customFont = !s.customFont,
           flags: () => s.flagsDate = s.flagsDate === s.today ? 0 : s.today,
           duration: () => { const d = [120, 100, 60, 40]; s.duration = d[(d.indexOf(s.duration) + 1) % d.length]; },
-          face: () => s.clockFace = CLOCK_FACES[(CLOCK_FACES.indexOf(s.clockFace) + 1) % CLOCK_FACES.length],
+          face: () => { s.themePage = 0; screen = 'theme-settings'; fadeIn(); },
           lang: () => s.lang = LANGS[(LANGS.indexOf(s.lang) + 1) % LANGS.length],
           done: () => {
-            prefs = { countUp: s.countUp, sound: s.sound, lang: s.lang, clockFace: s.clockFace, brightness: s.brightness, customFont: s.customFont, duration: s.duration, flagsDate: s.flagsDate };
+            prefs = { countUp: s.countUp, sound: s.sound, lang: s.lang, clockFace: s.clockFace, brightness: s.brightness, customFont: s.customFont, duration: s.duration, flagsDate: s.flagsDate, faces: s.faces.map(e => ({ ...e })) };
             core.setDuration(s.duration * 1000);
+            document.getElementById('sim-date').value = `${String(s.year).padStart(4, '0')}-${String(s.month).padStart(2, '0')}-${String(s.day).padStart(2, '0')}`;
             document.getElementById('lang').value = s.lang;
-            document.getElementById('clock-face').value = s.clockFace;
-            screen = 'main'; fadeIn(); log('(time setting is not simulated)');
+            settings = null;
+            screen = 'main'; syncThemeSelector(); saveThemes(); fadeIn(); log('(time setting is not simulated; date preview updated)');
           },
         };
         ops[target.id]();
@@ -312,13 +473,22 @@
     const dx = pressStart ? x - pressStart[0] : 0, dy = pressStart ? y - pressStart[1] : 0;
     if (!longFired && pressTarget && pressTarget.kind === 'idle' &&
         Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
-      const i = CLOCK_FACES.indexOf(prefs.clockFace);
-      prefs.clockFace = CLOCK_FACES[(i + (dx < 0 ? 1 : CLOCK_FACES.length - 1)) % CLOCK_FACES.length];
+      prefs.clockFace = nextFace(prefs.faces, prefs.clockFace, dx < 0);
       document.getElementById('clock-face').value = prefs.clockFace;
+      saveThemes();
     } else if (!longFired && pressTarget && pressTarget.kind === 'idle' && -dy >= SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) {
       slideTo('countdown', true);
+    } else if (!longFired && pressTarget && pressTarget.kind === 'idle' && dy >= SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) {
+      showerHadData = shower.visible(simNow);
+      shower.pending = false;
+      slideTo('shower', false);
     } else if (pressTarget && pressTarget.kind === 'countdown') {
       if (dy >= SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) slideTo('main', false);
+    } else if (pressTarget && pressTarget.kind === 'shower') {
+      if ((-dy >= SWIPE_MIN && Math.abs(dy) > Math.abs(dx)) || (!pressMoved && Math.abs(dx) <= TAP_SLOP && Math.abs(dy) <= TAP_SLOP)) {
+        shower.dismiss();
+        slideTo('main', true);
+      }
     } else if (!longFired && !pressMoved) {
       act(pressTarget, false);
     }
@@ -358,8 +528,8 @@
     if (settings) settings.lang = e.target.value;
   };
   document.getElementById('clock-face').onchange = e => {
-    prefs.clockFace = e.target.value;
-    if (settings) settings.clockFace = e.target.value;
+    if (settings && screen !== 'main' && screen !== 'countdown' && screen !== 'shower') settings.clockFace = e.target.value;
+    else { prefs.clockFace = e.target.value; saveThemes(); }
   };
 
   requestAnimationFrame(step);
