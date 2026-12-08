@@ -1,5 +1,6 @@
 #include "board/oralb_scanner.h"
 
+#include <atomic>
 #include <string.h>
 
 #include "esp_log.h"
@@ -15,19 +16,26 @@ namespace {
 constexpr const char *TAG = "oralb";
 // Interval == window: listen continuously. The brush advertises several times per second
 // while brushing, so even a 50 % duty cycle would do; full duty keeps state changes snappy.
+// With Wi-Fi on, the window is halved so the two share the radio.
 constexpr uint16_t SCAN_INTERVAL_MS = 100;
 constexpr uint16_t SCAN_WINDOW_MS = 100;
+constexpr uint16_t SHARED_SCAN_WINDOW_MS = 50;
 constexpr int QUEUE_LEN = 16;
 
 QueueHandle_t s_queue = nullptr;
 QueueHandle_t s_shower_queue = nullptr;
+std::atomic<bool> s_share_radio{false};
+std::atomic<bool> s_paused{false};
+std::atomic<bool> s_synced{false};
 
 void start_scan();
 
 int gap_event(struct ble_gap_event *event, void *)
 {
     if (event->type == BLE_GAP_EVENT_DISC_COMPLETE) {
-        start_scan(); // scanning runs forever; restart if the stack ever stops it
+        if (!s_paused) {
+            start_scan(); // scanning runs forever; restart if the stack ever stops it
+        }
         return 0;
     }
     if (event->type != BLE_GAP_EVENT_DISC) {
@@ -64,7 +72,7 @@ void start_scan()
     struct ble_gap_disc_params params;
     memset(&params, 0, sizeof(params));
     params.itvl = BLE_GAP_SCAN_ITVL_MS(SCAN_INTERVAL_MS);
-    params.window = BLE_GAP_SCAN_WIN_MS(SCAN_WINDOW_MS);
+    params.window = BLE_GAP_SCAN_WIN_MS(s_share_radio ? SHARED_SCAN_WINDOW_MS : SCAN_WINDOW_MS);
     params.passive = 1;           // never sends anything to the brush
     params.filter_duplicates = 0; // every advertisement matters, the state changes while brushing
     const int rc = ble_gap_disc(BLE_OWN_ADDR_PUBLIC, BLE_HS_FOREVER, &params, gap_event, nullptr);
@@ -73,7 +81,13 @@ void start_scan()
     }
 }
 
-void on_sync() { start_scan(); }
+void on_sync()
+{
+    s_synced = true;
+    if (!s_paused) {
+        start_scan();
+    }
+}
 
 void host_task(void *)
 {
@@ -83,8 +97,9 @@ void host_task(void *)
 
 } // namespace
 
-void oralb_scanner_start()
+void oralb_scanner_start(bool share_radio)
 {
+    s_share_radio = share_radio;
     s_queue = xQueueCreate(QUEUE_LEN, sizeof(OralbAdvertisement));
     s_shower_queue = xQueueCreate(QUEUE_LEN, sizeof(ShowerAdvertisement));
     if (!s_queue || !s_shower_queue) {
@@ -103,6 +118,30 @@ void oralb_scanner_start()
 bool oralb_scanner_poll(OralbAdvertisement *out)
 {
     return s_queue && xQueueReceive(s_queue, out, 0) == pdTRUE;
+}
+
+void oralb_scanner_set_share_radio(bool share_radio)
+{
+    if (s_share_radio.exchange(share_radio) == share_radio) {
+        return;
+    }
+    if (s_synced && !s_paused) {
+        ble_gap_disc_cancel(); // restart with the new scan window
+        start_scan();
+    }
+}
+
+void oralb_scanner_set_paused(bool paused)
+{
+    if (s_paused.exchange(paused) == paused || !s_synced) {
+        return;
+    }
+    // NimBLE host calls are serialised internally, so this is safe from the UI task.
+    if (paused) {
+        ble_gap_disc_cancel();
+    } else {
+        start_scan();
+    }
 }
 
 bool shower_scanner_poll(ShowerAdvertisement *out)

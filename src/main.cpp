@@ -6,7 +6,9 @@
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lvgl.h"
@@ -24,6 +26,7 @@
 #include "board/touch.h"
 #include "brush_core.h"
 #include "brush_oralb.h"
+#include "net/net.h"
 #include "ui/ui.h"
 
 namespace {
@@ -48,13 +51,18 @@ constexpr uint16_t LONG_PRESS_MS = 400; // hold time for settings / cancelling a
 constexpr uint32_t RTC_RESYNC_MS = 10 * 60 * 1000;
 constexpr int DRAW_BUF_LINES = 40;
 constexpr uint32_t UI_TASK_STACK = 16 * 1024;
+// A freshly updated image confirms itself after running this long; a crash before that (or a
+// reset) makes the bootloader roll back to the previous firmware.
+constexpr uint32_t OTA_CONFIRM_AFTER_MS = 10 * 1000;
+constexpr uint32_t OTA_RESTART_DELAY_MS = 1500; // let the HTTP reply reach the client
+constexpr uint32_t OTA_FAILED_SHOW_MS = 4000;
 
 // ---- State -------------------------------------------------------------------------------
 brush_core_t s_core;
 oralb_tracker_t s_oralb;
 shower_tracker_t s_shower;
 nvs_handle_t s_nvs = 0;
-UiSettings s_settings = {false, true, DEFAULT_LANG, CLOCK_FACE_CLASSIC, 100, true, DEFAULT_DURATION_S, 0, {}};
+UiSettings s_settings = {false, true, DEFAULT_LANG, CLOCK_FACE_CLASSIC, 100, true, DEFAULT_DURATION_S, 0, {}, false};
 
 uint32_t s_last_activity_ms = 0;
 uint8_t s_brightness = 0;
@@ -239,6 +247,7 @@ void load_settings()
     const uint16_t duration = nvs_u16("duration", DEFAULT_DURATION_S);
     s_settings.duration_s = duration >= 20 && duration <= 600 ? duration : DEFAULT_DURATION_S;
     s_settings.flags_date = nvs_u32("flags_date", 0);
+    s_settings.wifi = nvs_u8("wifi", 0) != 0;
     brush_faces_init(&s_settings.faces);
     if (s_nvs) {
         uint8_t entries[BRUSH_FACE_COUNT * 2];
@@ -279,6 +288,7 @@ void save_settings()
     nvs_set_u8(s_nvs, "custom_font", s_settings.custom_font);
     nvs_set_u16(s_nvs, "duration", (uint16_t)s_settings.duration_s);
     nvs_set_u32(s_nvs, "flags_date", s_settings.flags_date);
+    nvs_set_u8(s_nvs, "wifi", s_settings.wifi);
     uint8_t entries[BRUSH_FACE_COUNT * 2];
     for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
         entries[2 * i] = s_settings.faces.entries[i].id;
@@ -387,6 +397,60 @@ void handle_shower(uint32_t now_ms)
     }
 }
 
+// Wi-Fi follows the setting; the BLE scan listens full time while Wi-Fi is off.
+void apply_wifi()
+{
+    net_set_enabled(s_settings.wifi);
+    oralb_scanner_set_share_radio(net_enabled());
+}
+
+// Mirrors the Wi-Fi OTA state on screen. Returns true while the update overlay is shown.
+bool handle_ota(uint32_t now_ms)
+{
+    static bool confirmed = false, scan_paused = false;
+    static uint32_t done_ms = 0, failed_ms = 0;
+    if (!confirmed && now_ms >= OTA_CONFIRM_AFTER_MS) {
+        confirmed = true;
+        esp_ota_mark_app_valid_cancel_rollback(); // no-op unless this image is pending verification
+    }
+    const NetOtaState state = net_ota_state();
+    const bool busy = state == NET_OTA_RECEIVING || state == NET_OTA_DONE;
+    if (busy != scan_paused) {
+        scan_paused = busy;
+        oralb_scanner_set_paused(busy); // give Wi-Fi the whole radio while the image arrives
+    }
+    if (state != NET_OTA_FAILED) {
+        failed_ms = 0;
+    }
+    switch (state) {
+    case NET_OTA_IDLE:
+        return false;
+    case NET_OTA_RECEIVING:
+        ui_show_update(net_ota_percent(), false);
+        break;
+    case NET_OTA_DONE:
+        ui_show_update(100, false);
+        if (!done_ms) {
+            done_ms = now_ms | 1;
+        } else if (now_ms - done_ms >= OTA_RESTART_DELAY_MS) {
+            esp_restart();
+        }
+        break;
+    case NET_OTA_FAILED:
+        ui_show_update(0, true);
+        if (!failed_ms) {
+            failed_ms = now_ms | 1;
+        } else if (now_ms - failed_ms >= OTA_FAILED_SHOW_MS) {
+            net_ota_acknowledge();
+            ui_hide_update();
+            return false;
+        }
+        break;
+    }
+    s_last_activity_ms = now_ms; // keep the screen bright
+    return true;
+}
+
 } // namespace
 
 // ---- Actions from the UI ----------------------------------------------------------------------
@@ -459,6 +523,7 @@ void app_settings_done(const struct tm &selected_time, bool date_changed, bool t
     brush_set_duration(&s_core, s_settings.duration_s * 1000u);
     save_settings();
     buzzer_enable(s_settings.sound);
+    apply_wifi();
 }
 
 // ---- Entry point ------------------------------------------------------------------------------
@@ -500,7 +565,11 @@ void setup()
 
     s_last_activity_ms = millis();
     brush_oralb_init(&s_oralb);
-    oralb_scanner_start();
+    oralb_scanner_start(s_settings.wifi && net_configured());
+    ui_set_wifi_available(net_configured());
+    apply_wifi();
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    ESP_LOGI(TAG, "running from %s", running ? running->label : "?");
 }
 
 void loop()
@@ -516,9 +585,11 @@ void loop()
         s_core.first_color = (uint8_t)(esp_random() % BRUSH_MAX_TIMERS); // first timer gets a random color
     }
 
-    // Every loop while something moves (smooth animations), otherwise ~20 Hz.
-    const bool animating = ui_animating(now);
-    if (animating || now - last_ui_ms >= UI_UPDATE_MS) {
+    // Every loop while something moves (smooth animations), otherwise ~20 Hz. During an update only
+    // the overlay changes, which keeps PSRAM and CPU free for receiving and writing the image.
+    const bool updating = handle_ota(now);
+    const bool animating = !updating && ui_animating(now);
+    if (!updating && (animating || now - last_ui_ms >= UI_UPDATE_MS)) {
         last_ui_ms = now;
         struct tm local;
         uint16_t ms = 0;

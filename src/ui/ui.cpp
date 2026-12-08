@@ -183,6 +183,8 @@ constexpr uint32_t SMILEY_LOOP_MS = 1600; // star twinkle and sparkle cycle
 constexpr float SMILEY_UNIT = 213.0f;     // preview ring outer radius; face geometry is in these units
 
 const brush_strings_t *s_txt = brush_strings(BRUSH_LANG_EN); // active language
+lv_obj_t *s_update_overlay = nullptr, *s_update_arc = nullptr, *s_update_percent = nullptr,
+         *s_update_title = nullptr; // firmware update overlay (ui_show_update)
 
 // One ring per timer color slot; persistent so it can animate between layouts.
 struct Card {
@@ -267,6 +269,8 @@ lv_obj_t *s_date_scr = nullptr;
 lv_obj_t *s_set_digits = nullptr;
 lv_obj_t *s_mode_label = nullptr;
 lv_obj_t *s_sound_label = nullptr;
+lv_obj_t *s_wifi_button = nullptr, *s_wifi_label = nullptr;
+bool s_wifi_available = false; // ui_set_wifi_available()
 lv_obj_t *s_bright_label = nullptr;
 int s_set_hour = 0;
 int s_set_minute = 0;
@@ -2740,6 +2744,9 @@ void refresh_settings()
                           s_set_values.count_up ? t->count_up : t->countdown);
     lv_label_set_text_fmt(s_sound_label, "%s %s", s_set_values.sound ? LV_SYMBOL_VOLUME_MAX : LV_SYMBOL_MUTE,
                           s_set_values.sound ? t->sound : t->muted);
+    lv_label_set_text_fmt(s_wifi_label, "%s %s", LV_SYMBOL_WIFI,
+                          s_wifi_available && s_set_values.wifi ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
+    lv_obj_set_style_text_opa(s_wifi_label, s_wifi_available ? LV_OPA_COVER : LV_OPA_40, 0);
     lv_label_set_text_fmt(s_bright_label, "%s %d%%", LV_SYMBOL_EYE_OPEN, s_set_values.brightness);
     lv_label_set_text(s_lang_label, t->language);
     lv_label_set_text_fmt(s_face_label, "%s: %s", t->themes, face_name(s_set_values.clock_face, t));
@@ -2830,7 +2837,7 @@ void refresh_date_settings()
 }
 
 enum SettingsAction : intptr_t {
-    HOUR_UP, HOUR_DOWN, MIN_UP, MIN_DOWN, TOGGLE_MODE, TOGGLE_SOUND, TOGGLE_BRIGHTNESS, TOGGLE_FACE, TOGGLE_FONT,
+    HOUR_UP, HOUR_DOWN, MIN_UP, MIN_DOWN, TOGGLE_MODE, TOGGLE_SOUND, TOGGLE_WIFI, TOGGLE_BRIGHTNESS, TOGGLE_FACE, TOGGLE_FONT,
     TOGGLE_FLAGS, TOGGLE_DURATION, TOGGLE_LANG, EDIT_DATE, DATE_DAY_UP, DATE_DAY_DOWN, DATE_MONTH_UP, DATE_MONTH_DOWN,
     DATE_YEAR_UP, DATE_YEAR_DOWN, DATE_BACK, DONE,
     THEME_ROW_BASE, THEME_ROW_END = THEME_ROW_BASE + THEME_ROWS * 4,
@@ -2951,6 +2958,12 @@ void settings_event_cb(lv_event_t *e)
         return;
     case TOGGLE_MODE: s_set_values.count_up = !s_set_values.count_up; break;
     case TOGGLE_SOUND: s_set_values.sound = !s_set_values.sound; break;
+    case TOGGLE_WIFI:
+        if (!s_wifi_available) {
+            return;
+        }
+        s_set_values.wifi = !s_set_values.wifi;
+        break;
     case TOGGLE_BRIGHTNESS:
         s_set_values.brightness = s_set_values.brightness >= 100 ? 25 : (uint8_t)(s_set_values.brightness / 25 * 25 + 25);
         app_preview_brightness(s_set_values.brightness);
@@ -3056,6 +3069,12 @@ void build_settings()
     lv_obj_set_pos(sound, 192, 286);
     s_sound_label = make_label(sound, &tb_font_20, COLOR_TEXT, "");
     lv_obj_center(s_sound_label);
+
+    // Wi-Fi (OTA updates) sits in the free space left of the time digits.
+    s_wifi_button = make_button(s_settings_scr, 88, 44, COLOR_SURFACE, TOGGLE_WIFI, false);
+    lv_obj_set_pos(s_wifi_button, 40, 168);
+    s_wifi_label = make_label(s_wifi_button, &tb_font_20, COLOR_TEXT, "");
+    lv_obj_center(s_wifi_label);
 
     lv_obj_t *bright = make_button(s_settings_scr, 108, 44, COLOR_SURFACE, TOGGLE_BRIGHTNESS, false);
     lv_obj_set_pos(bright, 328, 286);
@@ -3813,6 +3832,9 @@ void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_
 
 bool ui_animating(uint32_t now_ms)
 {
+    if (s_update_overlay) {
+        return false;
+    }
     if (lv_screen_active() == s_main_scr) {
         for (const Card &c : s_cards) {
             if (c.smiley && c.opa > LV_OPA_MIN && now_ms - c.smiley_ms < SMILEY_INTRO_MS) {
@@ -3831,6 +3853,57 @@ void ui_timer_event(const brush_event_t &event, uint32_t now_ms)
     } else if (event.type == BEV_DONE) {
         brush_scene_pulse(&s_scene, event.color, PULSE_DONE_AMP, PULSE_DONE_MS, now_ms);
     }
+}
+
+void ui_show_update(uint8_t percent, bool failed)
+{
+    if (!s_update_overlay) {
+        // On the top layer, above whichever screen is active; it also swallows touches.
+        s_update_overlay = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_update_overlay);
+        lv_obj_set_size(s_update_overlay, LV_PCT(100), LV_PCT(100));
+        lv_obj_set_style_bg_color(s_update_overlay, lv_color_hex(0x000000), 0);
+        lv_obj_set_style_bg_opa(s_update_overlay, LV_OPA_COVER, 0);
+        lv_obj_add_flag(s_update_overlay, LV_OBJ_FLAG_CLICKABLE);
+
+        s_update_arc = lv_arc_create(s_update_overlay);
+        lv_obj_set_size(s_update_arc, 300, 300);
+        lv_obj_center(s_update_arc);
+        lv_arc_set_rotation(s_update_arc, 270);
+        lv_arc_set_bg_angles(s_update_arc, 0, 360);
+        lv_arc_set_range(s_update_arc, 0, 100);
+        lv_obj_remove_style(s_update_arc, nullptr, LV_PART_KNOB);
+        lv_obj_remove_flag(s_update_arc, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_arc_width(s_update_arc, 12, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(s_update_arc, 12, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(s_update_arc, lv_color_hex(0x1A1A1C), LV_PART_MAIN);
+
+        s_update_percent = make_label(s_update_overlay, &tb_font_28, COLOR_TEXT, "");
+        lv_obj_align(s_update_percent, LV_ALIGN_CENTER, 0, -6);
+        s_update_title = make_label(s_update_overlay, &tb_font_20, COLOR_MUTED, "");
+        lv_obj_align(s_update_title, LV_ALIGN_CENTER, 0, 36);
+    }
+    lv_obj_set_style_arc_color(s_update_arc, lv_color_hex(failed ? 0xFF453A : 0x3DD6F5), LV_PART_INDICATOR);
+    lv_arc_set_value(s_update_arc, failed ? 100 : percent);
+    if (failed) {
+        lv_label_set_text(s_update_percent, "!");
+    } else {
+        lv_label_set_text_fmt(s_update_percent, "%u %%", (unsigned)percent);
+    }
+    lv_label_set_text(s_update_title, failed ? s_txt->update_failed : s_txt->updating);
+}
+
+void ui_hide_update()
+{
+    if (s_update_overlay) {
+        lv_obj_delete(s_update_overlay);
+        s_update_overlay = s_update_arc = s_update_percent = s_update_title = nullptr;
+    }
+}
+
+void ui_set_wifi_available(bool available)
+{
+    s_wifi_available = available;
 }
 
 void ui_open_settings(const struct tm *local_time, const UiSettings &settings)

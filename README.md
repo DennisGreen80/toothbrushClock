@@ -350,15 +350,53 @@ small internal-RAM buffers that the CPU refills from PSRAM, so heavy PSRAM traff
 flash writes) no longer starves the panel – the cause of the sideways drift seen above 16 MHz in the
 Arduino build. If the picture ever shifts or tears, lower the pixel clock or raise the bounce lines.
 
+### Wi-Fi and over-the-air updates
+
+Wi-Fi is optional and only used for pushing new firmware. It is **off by default**: switch it on
+with the Wi-Fi button (left of the time) in Settings; the choice is saved and restored after a
+restart. The button is dimmed when no SSID is configured. Fill in the git-ignored
+`src/wifi_config.h` before building:
+
+| Setting | |
+| --- | --- |
+| `WIFI_SSID`, `WIFI_PASSWORD` | 2.4 GHz network to join; empty SSID = Wi-Fi unavailable |
+| `WIFI_HOSTNAME` | mDNS name, reachable as `<name>.local`; empty = `toothbrush` |
+| `OTA_TOKEN` | shared secret for uploads (any random string); empty = OTA disabled |
+
+Both values are compiled into the firmware (so don't share the `.bin`). The partition table has two
+6 MB app slots (`ota_0`/`ota_1`), so **the first build with this table must be flashed by USB**;
+that also installs the bootloader with rollback support. After that:
+
+```sh
+pio run -e waveshare_28c_ota -t upload                           # build + push to toothbrush.local
+pio run -e waveshare_28c_ota -t upload --upload-port 192.168.1.50 # if .local names don't resolve
+curl -H "X-OTA-Token: <token>" --data-binary @.pio/build/waveshare_28c/firmware.bin http://toothbrush.local/ota
+```
+
+`http://toothbrush.local/` shows the running version, build time and app slot. During an upload
+the screen shows the progress, the BLE scan pauses, and the device restarts into the new image.
+A wrong token, an invalid image or an interrupted upload leaves the running firmware untouched
+(the screen shows "Update failed" for a few seconds). If a new image crashes or resets before it
+has run for 10 seconds, the bootloader rolls back to the previous one. While Wi-Fi is on, the BLE
+scan listens 50 % of the time (instead of continuously) to share the radio; switching Wi-Fi off in
+Settings restores full-time scanning. Wi-Fi can't be switched off during an upload.
+
+The token protects against accidental or casual uploads on your own network; it is sent in plain
+HTTP, which is fine for a hobby device on a home LAN. A USB flash always works as a fallback. If a
+USB flash ever seems to have no effect after OTA updates (the bootloader still picks the other
+slot), erase the OTA data once: `pio run -e waveshare_28c -t erase` (this also clears settings), or
+`esptool.py erase_region 0xc10000 0x2000`.
+
 ## Project layout
 
 ```
-platformio.ini            pioarduino build (ESP-IDF 6.1.1) + native unit-test environment
+platformio.ini            pioarduino build (ESP-IDF 6.1.1), Wi-Fi OTA upload environment + native unit tests
 CMakeLists.txt            ESP-IDF project
-sdkconfig.defaults        ESP32-S3, 16 MB flash, 8 MB octal PSRAM, NimBLE, LVGL configuration
-partitions.csv            NVS + 6 MB app
+sdkconfig.defaults        ESP32-S3, 16 MB flash, 8 MB octal PSRAM, NimBLE, Wi-Fi, rollback, LVGL configuration
+partitions.csv            NVS + two 6 MB app slots for OTA (ota_0/ota_1) + otadata
+scripts/ota_upload.py     PlatformIO upload over Wi-Fi (reads OTA_TOKEN from src/wifi_config.h)
 main/                     ESP-IDF component that builds src/ (CMakeLists, idf_component.yml
-                          with the LVGL dependency, Kconfig "Toothbrush timer" menu)
+                          with the LVGL and mDNS dependencies, Kconfig "Toothbrush timer" menu)
 lib/brush_core/           platform-independent logic (unit tested; also an ESP-IDF component)
   brush_core.*            timers, 30 s marks, screen layout
   brush_faces.*           ordered theme entries, enabled states and cycling (stable face IDs)
@@ -366,7 +404,9 @@ lib/brush_core/           platform-independent logic (unit tested; also an ESP-I
   brush_i18n.*            English/Danish strings and date format
   brush_oralb.*           Oral-B advertisement parser + brush-to-timer tracking
   brush_shower.*          Oras/Amphiro decoder, flow calculation and retained shower totals
-src/main.cpp              app_main + UI task, LVGL glue, timekeeping, settings (NVS), app actions
+src/main.cpp              app_main + UI task, LVGL glue, timekeeping, settings (NVS), app actions, OTA screen
+src/wifi_config.h         local Wi-Fi credentials + OTA token (git-ignored; optional)
+src/net/                  net.*: Wi-Fi station, mDNS, HTTP /ota endpoint (esp_ota_*)
 src/board/                hardware drivers
   pins.h                  pin map (from the board schematic)
   hal.h                   millis()/delay_ms()

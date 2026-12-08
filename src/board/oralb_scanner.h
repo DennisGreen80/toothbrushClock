@@ -17,7 +17,12 @@ struct ShowerAdvertisement {
     shower_adv_t adv;
 };
 
-void oralb_scanner_start();
+// `share_radio`: Wi-Fi is on, so scan half the time and leave the radio the rest.
+void oralb_scanner_start(bool share_radio);
+// Switches between full-time and shared scanning when Wi-Fi is turned on or off.
+void oralb_scanner_set_share_radio(bool share_radio);
+// Stops scanning while paused (during OTA uploads, so Wi-Fi gets the radio to itself).
+void oralb_scanner_set_paused(bool paused);
 // Returns true and fills `out` while there are queued advertisements.
 bool oralb_scanner_poll(OralbAdvertisement *out);
 bool shower_scanner_poll(ShowerAdvertisement *out);

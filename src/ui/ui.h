@@ -43,6 +43,7 @@ struct UiSettings {
     uint16_t duration_s; // brushing time: 120, 100, 60 or 40 seconds
     uint32_t flags_date; // YYYYMMDD the birthday flags were switched on for (only that day), 0 = off
     brush_faces_t faces; // ordered entries, including disabled faces
+    bool wifi;           // Wi-Fi (for OTA updates) on; only effective when wifi_config.h has an SSID
 };
 
 // Calendar date as YYYYMMDD, as stored in UiSettings::flags_date.
@@ -59,6 +60,11 @@ bool ui_animating(uint32_t now_ms);
 // Visual accent for a timer event (ring "breathes" on 30 s marks, bigger when done).
 void ui_timer_event(const brush_event_t &event, uint32_t now_ms);
 void ui_open_settings(const struct tm *local_time, const UiSettings &settings);
+// Full-screen firmware update overlay on top of everything: percent 0-100, or failed.
+void ui_show_update(uint8_t percent, bool failed);
+void ui_hide_update();
+// Whether the Wi-Fi setting can do anything (an SSID is configured); otherwise its button is dimmed.
+void ui_set_wifi_available(bool available);
 
 // Implemented by the application (main.cpp). Called from LVGL event handlers.
 void app_start_timer();

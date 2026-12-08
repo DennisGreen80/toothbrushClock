@@ -35,6 +35,14 @@ CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
 CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
 CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
 
+# Wi-Fi for OTA updates (src/net/net.cpp). Wi-Fi and BLE share the radio; keep Wi-Fi/lwIP buffers
+# in PSRAM so the internal RAM stays free for the LCD bounce and LVGL draw buffers.
+CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+# A new image must mark itself valid after booting (main.cpp); otherwise the next reset rolls back.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
 # LVGL 9 (configured via Kconfig instead of lv_conf.h)
 CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_USE_CLIB_MALLOC=y
