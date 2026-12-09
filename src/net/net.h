@@ -8,6 +8,7 @@
 // task only polls net_ota_state() / net_ota_percent().
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 enum NetOtaState : uint8_t {
@@ -24,6 +25,8 @@ void net_set_enabled(bool enabled);
 bool net_configured();
 // True while Wi-Fi is switched on.
 bool net_enabled();
+// "192.168.1.50" once connected, "..." while connecting, "" while Wi-Fi is off.
+void net_ip_text(char *out, size_t size);
 NetOtaState net_ota_state();
 uint8_t net_ota_percent();
 // Clears a NET_OTA_FAILED state once it has been shown.

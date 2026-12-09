@@ -260,7 +260,7 @@ lv_obj_t *s_date_scr = nullptr;
 lv_obj_t *s_set_digits = nullptr;
 lv_obj_t *s_mode_label = nullptr;
 lv_obj_t *s_sound_label = nullptr;
-lv_obj_t *s_wifi_button = nullptr, *s_wifi_label = nullptr;
+lv_obj_t *s_wifi_button = nullptr, *s_wifi_label = nullptr, *s_wifi_address = nullptr;
 bool s_wifi_available = false; // ui_set_wifi_available()
 lv_obj_t *s_bright_label = nullptr;
 int s_set_hour = 0;
@@ -3067,6 +3067,10 @@ void build_settings()
     lv_obj_set_pos(s_wifi_button, 40, 168);
     s_wifi_label = make_label(s_wifi_button, &tb_font_20, COLOR_TEXT, "");
     lv_obj_center(s_wifi_label);
+    // IP address below the button, centred on it; fits left of the hour arrows.
+    s_wifi_address = make_label(s_settings_scr, &tb_font_14, COLOR_MUTED, "");
+    lv_obj_set_width(s_wifi_address, 120);
+    lv_obj_set_pos(s_wifi_address, 24, 216);
 
     lv_obj_t *bright = make_button(s_settings_scr, 108, 44, COLOR_SURFACE, TOGGLE_BRIGHTNESS, false);
     lv_obj_set_pos(bright, 328, 286);
@@ -3912,6 +3916,13 @@ void ui_hide_update()
 void ui_set_wifi_available(bool available)
 {
     s_wifi_available = available;
+}
+
+void ui_set_wifi_address(const char *text)
+{
+    if (s_wifi_address && strcmp(lv_label_get_text(s_wifi_address), text) != 0) {
+        lv_label_set_text(s_wifi_address, text);
+    }
 }
 
 const char *ui_screen_name()

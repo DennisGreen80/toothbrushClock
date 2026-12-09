@@ -678,6 +678,13 @@ void loop()
     }
     update_backlight(now);
     publish_web_state(now);
+    static uint32_t last_ip_ms = 0;
+    if (now - last_ip_ms >= 500) {
+        last_ip_ms = now;
+        char ip[20];
+        net_ip_text(ip, sizeof(ip));
+        ui_set_wifi_address(ip);
+    }
 
     if (now - last_resync_ms >= RTC_RESYNC_MS) {
         last_resync_ms = now;

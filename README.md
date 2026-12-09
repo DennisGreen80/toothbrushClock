@@ -394,7 +394,8 @@ Step by step:
 1. Fill in `src/wifi_config.h`, then delete `sdkconfig.waveshare_28c` (and
    `sdkconfig.waveshare_28c_ota` if present) so the Wi-Fi/rollback defaults are picked up.
 2. Flash once over USB: `pio run -e waveshare_28c -t upload`.
-3. On the device: **Settings → Wi-Fi ✓ → Færdig/Done**. The serial log shows
+3. On the device: **Settings → Wi-Fi ✓ → Færdig/Done**. The IP address then appears under the
+   Wi-Fi button in Settings (`...` while connecting), and the serial log shows
    `connected: 192.168.x.x (toothbrush.local)`.
 4. From now on, update over Wi-Fi:
 

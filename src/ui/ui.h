@@ -74,6 +74,8 @@ void ui_show_update(uint8_t percent, bool failed);
 void ui_hide_update();
 // Whether the Wi-Fi setting can do anything (an SSID is configured); otherwise its button is dimmed.
 void ui_set_wifi_available(bool available);
+// Text under the Wi-Fi button in Settings (the IP address, "..." while connecting, "" when off).
+void ui_set_wifi_address(const char *text);
 // What the device shows, for the web page: "main", "countdown", "shower", "settings" or "update".
 const char *ui_screen_name();
 

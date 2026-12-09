@@ -45,6 +45,7 @@ static std::atomic<bool> s_busy{false};
 static esp_timer_handle_t s_reconnect_timer = nullptr;
 static httpd_handle_t s_server = nullptr;
 static std::atomic<bool> s_enabled{false};
+static std::atomic<uint32_t> s_ip{0}; // lwIP order: first octet in the low byte
 static bool s_initialised = false, s_mdns_ready = false;
 
 static const char *hostname() { return WIFI_HOSTNAME[0] ? WIFI_HOSTNAME : DEFAULT_HOSTNAME; }
@@ -191,6 +192,7 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data)
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         // Keep retrying quietly while enabled; the clock works fine offline.
+        s_ip = 0;
         esp_timer_stop(s_reconnect_timer);
         if (s_enabled) {
             esp_timer_start_once(s_reconnect_timer, RECONNECT_DELAY_US);
@@ -198,6 +200,7 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data)
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP && s_enabled) {
         const auto *got = static_cast<const ip_event_got_ip_t *>(data);
         ESP_LOGI(TAG, "connected: " IPSTR " (%s.local)", IP2STR(&got->ip_info.ip), hostname());
+        s_ip = got->ip_info.ip.addr;
         start_services();
     }
 }
@@ -254,6 +257,7 @@ void net_set_enabled(bool enabled)
             return; // never cut off an upload half-way
         }
         s_enabled = false;
+        s_ip = 0;
         esp_timer_stop(s_reconnect_timer);
         if (s_server) {
             httpd_stop(s_server);
@@ -277,6 +281,19 @@ void net_set_enabled(bool enabled)
 }
 
 bool net_enabled() { return s_enabled; }
+
+void net_ip_text(char *out, size_t size)
+{
+    const uint32_t ip = s_ip;
+    if (!s_enabled) {
+        snprintf(out, size, "%s", "");
+    } else if (!ip) {
+        snprintf(out, size, "%s", "...");
+    } else {
+        snprintf(out, size, "%u.%u.%u.%u", (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
+                 (unsigned)((ip >> 16) & 0xFF), (unsigned)(ip >> 24));
+    }
+}
 
 NetOtaState net_ota_state() { return static_cast<NetOtaState>(s_state.load()); }
 
