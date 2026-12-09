@@ -46,6 +46,7 @@ static esp_timer_handle_t s_reconnect_timer = nullptr;
 static httpd_handle_t s_server = nullptr;
 static std::atomic<bool> s_enabled{false};
 static std::atomic<uint32_t> s_ip{0}; // lwIP order: first octet in the low byte
+static std::atomic<bool> s_failed{false}; // init/start failed
 static bool s_initialised = false, s_mdns_ready = false;
 
 static const char *hostname() { return WIFI_HOSTNAME[0] ? WIFI_HOSTNAME : DEFAULT_HOSTNAME; }
@@ -257,6 +258,7 @@ void net_set_enabled(bool enabled)
             return; // never cut off an upload half-way
         }
         s_enabled = false;
+        s_failed = false;
         s_ip = 0;
         esp_timer_stop(s_reconnect_timer);
         if (s_server) {
@@ -268,31 +270,30 @@ void net_set_enabled(bool enabled)
         return;
     }
     if (!init_stack()) {
+        s_failed = true;
         return;
     }
     s_enabled = true;
     const esp_err_t err = esp_wifi_start();
     if (err != ESP_OK) {
         s_enabled = false;
+        s_failed = true;
         ESP_LOGE(TAG, "Wi-Fi start: %s", esp_err_to_name(err));
         return;
     }
+    s_failed = false;
     ESP_LOGI(TAG, "joining \"%s\"", WIFI_SSID);
 }
 
 bool net_enabled() { return s_enabled; }
 
-void net_ip_text(char *out, size_t size)
+NetWifiState net_wifi_state(uint32_t *ip)
 {
-    const uint32_t ip = s_ip;
-    if (!s_enabled) {
-        snprintf(out, size, "%s", "");
-    } else if (!ip) {
-        snprintf(out, size, "%s", "...");
-    } else {
-        snprintf(out, size, "%u.%u.%u.%u", (unsigned)(ip & 0xFF), (unsigned)((ip >> 8) & 0xFF),
-                 (unsigned)((ip >> 16) & 0xFF), (unsigned)(ip >> 24));
-    }
+    *ip = s_ip;
+    if (!net_configured()) return NET_WIFI_UNCONFIGURED;
+    if (s_failed) return NET_WIFI_ERROR;
+    if (!s_enabled) return NET_WIFI_OFF;
+    return *ip ? NET_WIFI_CONNECTED : NET_WIFI_CONNECTING;
 }
 
 NetOtaState net_ota_state() { return static_cast<NetOtaState>(s_state.load()); }

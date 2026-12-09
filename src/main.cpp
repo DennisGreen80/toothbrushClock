@@ -681,9 +681,9 @@ void loop()
     static uint32_t last_ip_ms = 0;
     if (now - last_ip_ms >= 500) {
         last_ip_ms = now;
-        char ip[20];
-        net_ip_text(ip, sizeof(ip));
-        ui_set_wifi_address(ip);
+        uint32_t ip = 0;
+        const NetWifiState state = net_wifi_state(&ip);
+        ui_set_wifi_status(static_cast<UiWifiState>(state), ip); // same order as NetWifiState
     }
 
     if (now - last_resync_ms >= RTC_RESYNC_MS) {

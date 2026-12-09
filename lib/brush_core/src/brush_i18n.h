@@ -53,6 +53,10 @@ typedef struct {
     const char *shower_hint;
     const char *updating;      /* firmware update in progress (OTA) */
     const char *update_failed;
+    const char *wifi_connecting; /* status under the Wi-Fi button in Settings */
+    const char *wifi_error;
+    const char *wifi_no_ssid;
+    const char *wifi_tap_done;   /* ticked but not saved yet */
     const char *ok;
     const char *days_to_december;  /* "dage til december" (after the number) */
     const char *day_to_december;   /* singular: "1 dag til december" */

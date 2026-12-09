@@ -25,8 +25,15 @@ void net_set_enabled(bool enabled);
 bool net_configured();
 // True while Wi-Fi is switched on.
 bool net_enabled();
-// "192.168.1.50" once connected, "..." while connecting, "" while Wi-Fi is off.
-void net_ip_text(char *out, size_t size);
+enum NetWifiState : uint8_t {
+    NET_WIFI_UNCONFIGURED, // no WIFI_SSID in wifi_config.h
+    NET_WIFI_OFF,
+    NET_WIFI_CONNECTING,   // started, no address yet (or reconnecting)
+    NET_WIFI_CONNECTED,
+    NET_WIFI_ERROR,        // the Wi-Fi driver failed to start (see the serial log)
+};
+// Current state; `ip` (lwIP order, first octet in the low byte) is set when connected.
+NetWifiState net_wifi_state(uint32_t *ip);
 NetOtaState net_ota_state();
 uint8_t net_ota_percent();
 // Clears a NET_OTA_FAILED state once it has been shown.

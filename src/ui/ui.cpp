@@ -261,6 +261,9 @@ lv_obj_t *s_set_digits = nullptr;
 lv_obj_t *s_mode_label = nullptr;
 lv_obj_t *s_sound_label = nullptr;
 lv_obj_t *s_wifi_button = nullptr, *s_wifi_label = nullptr, *s_wifi_address = nullptr;
+UiWifiState s_wifi_state = UI_WIFI_UNCONFIGURED;
+uint32_t s_wifi_ip = 0;
+void refresh_wifi_status();
 bool s_wifi_available = false; // ui_set_wifi_available()
 lv_obj_t *s_bright_label = nullptr;
 int s_set_hour = 0;
@@ -2739,6 +2742,7 @@ void refresh_settings()
     lv_label_set_text_fmt(s_wifi_label, "%s %s", LV_SYMBOL_WIFI,
                           s_wifi_available && s_set_values.wifi ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
     lv_obj_set_style_text_opa(s_wifi_label, s_wifi_available ? LV_OPA_COVER : LV_OPA_40, 0);
+    refresh_wifi_status();
     lv_label_set_text_fmt(s_bright_label, "%s %d%%", LV_SYMBOL_EYE_OPEN, s_set_values.brightness);
     lv_label_set_text(s_lang_label, t->language);
     lv_label_set_text_fmt(s_face_label, "%s: %s", t->themes, face_name(s_set_values.clock_face, t));
@@ -3721,6 +3725,31 @@ void build_shower()
     s_sh_waiting = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
 }
 
+// The IP address once connected; otherwise why there is none. A ticked but not yet saved
+// Wi-Fi setting only takes effect on Done, so say so.
+void refresh_wifi_status()
+{
+    if (!s_wifi_address) {
+        return;
+    }
+    const brush_strings_t *t = brush_strings(s_set_values.lang);
+    char text[24];
+    switch (s_wifi_state) {
+    case UI_WIFI_CONNECTED:
+        snprintf(text, sizeof(text), "%u.%u.%u.%u", (unsigned)(s_wifi_ip & 0xFF), (unsigned)((s_wifi_ip >> 8) & 0xFF),
+                 (unsigned)((s_wifi_ip >> 16) & 0xFF), (unsigned)(s_wifi_ip >> 24));
+        break;
+    case UI_WIFI_CONNECTING: snprintf(text, sizeof(text), "%s", t->wifi_connecting); break;
+    case UI_WIFI_ERROR: snprintf(text, sizeof(text), "%s", t->wifi_error); break;
+    case UI_WIFI_UNCONFIGURED: snprintf(text, sizeof(text), "%s", t->wifi_no_ssid); break;
+    case UI_WIFI_OFF:
+    default: snprintf(text, sizeof(text), "%s", s_set_values.wifi ? t->wifi_tap_done : ""); break;
+    }
+    if (strcmp(lv_label_get_text(s_wifi_address), text) != 0) {
+        lv_label_set_text(s_wifi_address, text);
+    }
+}
+
 } // namespace
 
 void ui_init(brush_core_t *core, shower_tracker_t *shower, uint32_t now_ms)
@@ -3918,10 +3947,12 @@ void ui_set_wifi_available(bool available)
     s_wifi_available = available;
 }
 
-void ui_set_wifi_address(const char *text)
+void ui_set_wifi_status(UiWifiState state, uint32_t ip)
 {
-    if (s_wifi_address && strcmp(lv_label_get_text(s_wifi_address), text) != 0) {
-        lv_label_set_text(s_wifi_address, text);
+    if (state != s_wifi_state || ip != s_wifi_ip) {
+        s_wifi_state = state;
+        s_wifi_ip = ip;
+        refresh_wifi_status();
     }
 }
 
