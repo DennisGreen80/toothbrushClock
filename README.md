@@ -340,6 +340,23 @@ If the upload doesn't start automatically, hold **BOOT**, tap **RESET**, release
 Settings saved by the earlier Arduino firmware are kept (same NVS partition, namespace and keys).
 It is a regular ESP-IDF project, so `idf.py set-target esp32s3` + `idf.py build flash monitor` works too.
 
+#### Running `pio` with only the pioarduino VS Code extension
+
+The extension brings its own copy of the CLI but doesn't put it on `PATH`, so a plain PowerShell
+says `pio` is not recognized. Either:
+
+- **VS Code sidebar:** pioarduino (ant) icon → **Project Tasks** → pick the environment
+  (`waveshare_28c` or `waveshare_28c_ota`) → **General → Build / Upload / Monitor**.
+- **The extension's terminal:** its *New Terminal* button opens a terminal where `pio` works.
+- **Any PowerShell**, using the full path (or an alias for the session; add the line to your
+  `$PROFILE` to keep it):
+
+  ```powershell
+  & "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe" run -e waveshare_28c -t upload
+  Set-Alias pio "$env:USERPROFILE\.platformio\penv\Scripts\platformio.exe"
+  pio run -e waveshare_28c_ota -t upload
+  ```
+
 `sdkconfig.defaults` holds the project configuration (flash/PSRAM, NimBLE, LVGL). pioarduino keeps
 the resulting configuration in `sdkconfig.waveshare_28c` (idf.py: `sdkconfig`); values already in
 that file win over the defaults, so delete it after editing `sdkconfig.defaults`.
@@ -370,13 +387,27 @@ restart. The button is dimmed when no SSID is configured. Fill in the git-ignore
 
 Both values are compiled into the firmware (so don't share the `.bin`). The partition table has two
 6 MB app slots (`ota_0`/`ota_1`), so **the first build with this table must be flashed by USB**;
-that also installs the bootloader with rollback support. After that:
+that also installs the bootloader with rollback support.
+
+Step by step:
+
+1. Fill in `src/wifi_config.h`, then delete `sdkconfig.waveshare_28c` (and
+   `sdkconfig.waveshare_28c_ota` if present) so the Wi-Fi/rollback defaults are picked up.
+2. Flash once over USB: `pio run -e waveshare_28c -t upload`.
+3. On the device: **Settings → Wi-Fi ✓ → Færdig/Done**. The serial log shows
+   `connected: 192.168.x.x (toothbrush.local)`.
+4. From now on, update over Wi-Fi:
 
 ```sh
-pio run -e waveshare_28c_ota -t upload                           # build + push to toothbrush.local
+pio run -e waveshare_28c_ota -t upload                           # build + push to <WIFI_HOSTNAME>.local
 pio run -e waveshare_28c_ota -t upload --upload-port 192.168.1.50 # if .local names don't resolve
 curl -H "X-OTA-Token: <token>" --data-binary @.pio/build/waveshare_28c/firmware.bin http://toothbrush.local/ota
 ```
+
+The upload environment reads the token and host name from `src/wifi_config.h`. It builds into its
+own folder (`.pio/build/waveshare_28c_ota`), so its first run is a full build. The `curl` line
+sends an image you already built with `waveshare_28c`. In VS Code: **Project Tasks →
+waveshare_28c_ota → Upload**.
 
 `http://toothbrush.local/info` shows the running version, build time and app slot. During an upload
 the screen shows the progress, the BLE scan pauses, and the device restarts into the new image.
