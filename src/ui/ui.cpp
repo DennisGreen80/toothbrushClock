@@ -3609,7 +3609,7 @@ void update_shower(uint32_t now_ms)
     const int temp_x = running ? -112 : -85, total_x = running ? 112 : 85;
     const int value_y = running ? 320 : 317;
     for (lv_obj_t *obj : {s_sh_temp, s_sh_flow, s_sh_total}) {
-        if (lv_obj_get_style_text_font(obj, 0) != row_font) {
+        if (lv_obj_get_style_text_font(obj, LV_PART_MAIN) != row_font) {
             lv_obj_set_style_text_font(obj, row_font, 0);
         }
     }

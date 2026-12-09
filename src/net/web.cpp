@@ -1,4 +1,5 @@
 #include "net/web.h"
+#include "net/web_assets.h"
 
 #include <algorithm>
 #include <stdarg.h>
@@ -12,41 +13,8 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 
-// Files embedded by main/CMakeLists.txt (EMBED_FILES): web/index.html, preview/sim.js, face fonts.
-#define EMBEDDED(name)                                                   \
-    extern const uint8_t name##_start[] asm("_binary_" #name "_start"); \
-    extern const uint8_t name##_end[] asm("_binary_" #name "_end");
-EMBEDDED(index_html)
-EMBEDDED(sim_js)
-EMBEDDED(berkshire_swash_woff2)
-EMBEDDED(fredoka_woff2)
-EMBEDDED(cinzel_decorative_woff2)
-EMBEDDED(mountains_of_christmas_woff2)
-EMBEDDED(kalam_woff2)
-EMBEDDED(alfa_slab_one_woff2)
-EMBEDDED(playfair_display_woff2)
-
 static constexpr const char *TAG = "web";
 static constexpr size_t BODY_MAX = 1024;
-
-struct WebAsset {
-    const char *uri, *type;
-    const uint8_t *start, *end;
-    bool cache;
-};
-
-static const WebAsset kAssets[] = {
-    {"/", "text/html; charset=utf-8", index_html_start, index_html_end, false},
-    {"/sim.js", "text/javascript; charset=utf-8", sim_js_start, sim_js_end, false},
-    {"/fonts/berkshire-swash.woff2", "font/woff2", berkshire_swash_woff2_start, berkshire_swash_woff2_end, true},
-    {"/fonts/fredoka.woff2", "font/woff2", fredoka_woff2_start, fredoka_woff2_end, true},
-    {"/fonts/cinzel-decorative.woff2", "font/woff2", cinzel_decorative_woff2_start, cinzel_decorative_woff2_end, true},
-    {"/fonts/mountains-of-christmas.woff2", "font/woff2", mountains_of_christmas_woff2_start,
-     mountains_of_christmas_woff2_end, true},
-    {"/fonts/kalam.woff2", "font/woff2", kalam_woff2_start, kalam_woff2_end, true},
-    {"/fonts/alfa-slab-one.woff2", "font/woff2", alfa_slab_one_woff2_start, alfa_slab_one_woff2_end, true},
-    {"/fonts/playfair-display.woff2", "font/woff2", playfair_display_woff2_start, playfair_display_woff2_end, true},
-};
 
 static SemaphoreHandle_t s_lock = nullptr;
 static QueueHandle_t s_commands = nullptr;
@@ -74,11 +42,15 @@ static esp_err_t send_text(httpd_req_t *req, const char *status, const char *tex
 
 static esp_err_t asset_handler(httpd_req_t *req)
 {
-    for (const WebAsset &asset : kAssets) {
+    for (size_t i = 0; i < kWebAssetCount; i++) {
+        const WebAssetFile &asset = kWebAssets[i];
         if (strcmp(req->uri, asset.uri) == 0) {
-            httpd_resp_set_type(req, asset.type);
+            httpd_resp_set_type(req, asset.content_type);
             httpd_resp_set_hdr(req, "Cache-Control", asset.cache ? "max-age=604800" : "no-cache");
-            return httpd_resp_send(req, reinterpret_cast<const char *>(asset.start), asset.end - asset.start);
+            if (asset.gzip) {
+                httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+            }
+            return httpd_resp_send(req, reinterpret_cast<const char *>(asset.data), asset.size);
         }
     }
     return send_text(req, "404 Not Found", "not found\n");
@@ -334,8 +306,9 @@ bool web_poll_command(WebCommand *out)
 void web_register(httpd_handle_t server, const char *token)
 {
     s_token = token ? token : "";
-    for (const WebAsset &asset : kAssets) {
-        const httpd_uri_t uri = {.uri = asset.uri, .method = HTTP_GET, .handler = asset_handler, .user_ctx = nullptr};
+    for (size_t i = 0; i < kWebAssetCount; i++) {
+        const httpd_uri_t uri = {.uri = kWebAssets[i].uri, .method = HTTP_GET, .handler = asset_handler,
+                                 .user_ctx = nullptr};
         httpd_register_uri_handler(server, &uri);
     }
     const httpd_uri_t api[] = {

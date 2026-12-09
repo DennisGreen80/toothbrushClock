@@ -120,7 +120,8 @@ midnight.
 | :---: | :---: |
 | ![Birthday flags](docs/screens/13-birthday.svg) | ![Birthday flag on the screensaver](docs/screens/13b-birthday-screensaver.svg) |
 
-Add recurring dates to `kBirthdays` in [`src/ui/ui.cpp`](src/ui/ui.cpp) and rebuild the firmware.
+Set the recurring dates on the device's [web page](#web-page) (**Birthdays**, up to 8); they are
+saved with the other settings.
 Entries are `{month, day}` (for example, `{6, 14},` is 14 June); no dates are enabled by default.
 To see the animation without changing the date, turn on **Preview birthday flags** in the simulator.
 Use **Birthday flag layout** to compare the default with the mirrored version.
@@ -278,19 +279,23 @@ The first compatible shower detected after boot is tracked; other shower address
 Unrecognised payload formats are logged, not guessed.
 
 - Water flow automatically opens a screen **above the clock**, using the selected face's artwork
-  and colours. It shows temperature in Celsius, estimated flow in L/min, and accumulated litres.
+  and colours. The **shower time** is the large figure; below it are temperature in Celsius,
+  estimated flow in L/min (while the water runs) and accumulated litres.
   Flow is calculated from changes in turbine pulses (2560 per litre) and device elapsed seconds;
   it displays `--` until two usable readings arrive.
+- The time counts from when the water came on (using the DHS's own elapsed seconds) and stops at
+  the moment the water stopped.
 - Automatic switching is deferred during brushing or Settings. A brushing timer starting while
   the shower screen is open temporarily returns to the timers; the shower can reopen afterwards.
   Shower activity wakes the display and prevents dimming while its readings are visible.
 - Advertisements have no verified explicit end-of-shower flag. **15 seconds without volume
-  progress** is treated as stopped, including repeated unchanged broadcasts. Temperature and
+  progress** is treated as stopped, including repeated unchanged broadcasts. Time, temperature and
   total remain for **three minutes** afterwards, or until tapped/swiped away. Temperature is the
   last reported value, not a calculated average.
-- Restarting within that hold continues the accumulated litres, even if the DHS increments its
+- Restarting within that hold continues the accumulated litres and the time, which then includes
+  the break, even if the DHS increments its
   session number and resets its counters. After expiry or dismissal, a new DHS session starts a
-  fresh total. Dismissing an ongoing session prevents its advertisements from reopening the screen.
+  fresh total and time. Dismissing an ongoing session prevents its advertisements from reopening the screen.
 - Swipe down on the idle clock to open it manually; without current readings it shows a waiting
   message. The Christmas countdown remains below the clock.
 
@@ -373,7 +378,7 @@ pio run -e waveshare_28c_ota -t upload --upload-port 192.168.1.50 # if .local na
 curl -H "X-OTA-Token: <token>" --data-binary @.pio/build/waveshare_28c/firmware.bin http://toothbrush.local/ota
 ```
 
-`http://toothbrush.local/` shows the running version, build time and app slot. During an upload
+`http://toothbrush.local/info` shows the running version, build time and app slot. During an upload
 the screen shows the progress, the BLE scan pauses, and the device restarts into the new image.
 A wrong token, an invalid image or an interrupted upload leaves the running firmware untouched
 (the screen shows "Update failed" for a few seconds). If a new image crashes or resets before it
@@ -387,6 +392,34 @@ USB flash ever seems to have no effect after OTA updates (the bootloader still p
 slot), erase the OTA data once: `pio run -e waveshare_28c -t erase` (this also clears settings), or
 `esptool.py erase_region 0xc10000 0x2000`.
 
+### Web page
+
+While Wi-Fi is on, `http://toothbrush.local/` (or the IP address) serves a page from the device:
+
+- **Live view** of the screen (drawn with the simulator's renderer from `/api/state`, polled once a
+  second). Tap it, or **Start brushing**, to start a timer.
+- **Settings**: language, countdown/count up, brushing time, sound, brightness, festive fonts,
+  Wi-Fi, birthday flags today, and the device clock (**Use this computer's time**).
+- **Birthdays**: up to 8 recurring dates that raise the birthday flags.
+- **Themes**: previews of every face; select, enable/disable and reorder them.
+
+Changes are applied when you press **Save**, exactly as if they were made on the device, and are
+refused while Settings are open on the device itself. Starting timers and saving require the
+`OTA_TOKEN` when one is set: the page asks for it once and remembers it in the browser.
+
+| Endpoint | |
+| --- | --- |
+| `GET /api/state` | JSON: time, current screen, settings, timers, shower |
+| `POST /api/settings` | form fields, all optional: `lang`, `count_up`, `sound`, `face`, `brightness`, `custom_font`, `duration`, `wifi`, `flags_date`, `faces` (`id.enabled_…` in order), `birthdays` (`month-day_…`), `time` (`YYYY-MM-DD-hh-mm-ss`) |
+| `POST /api/start` | start a timer |
+| `GET /info`, `POST /ota` | version, firmware upload |
+
+The page lives in `web/index.html`. `scripts/gen_web_assets.py` compiles it into the firmware as
+`src/net/web_assets.cpp` (generated, git-ignored) together with `preview/sim.js` (both gzipped) and the
+face fonts – about 210 KB. It runs before every PlatformIO build and when CMake configures. Opened
+straight from the repository (or with
+`?mock`), it runs against a built-in demo device, which is handy for working on it.
+
 ## Project layout
 
 ```
@@ -395,6 +428,7 @@ CMakeLists.txt            ESP-IDF project
 sdkconfig.defaults        ESP32-S3, 16 MB flash, 8 MB octal PSRAM, NimBLE, Wi-Fi, rollback, LVGL configuration
 partitions.csv            NVS + two 6 MB app slots for OTA (ota_0/ota_1) + otadata
 scripts/ota_upload.py     PlatformIO upload over Wi-Fi (reads OTA_TOKEN from src/wifi_config.h)
+scripts/gen_web_assets.py web page + sim.js + fonts -> src/net/web_assets.cpp (runs during builds)
 main/                     ESP-IDF component that builds src/ (CMakeLists, idf_component.yml
                           with the LVGL and mDNS dependencies, Kconfig "Toothbrush timer" menu)
 lib/brush_core/           platform-independent logic (unit tested; also an ESP-IDF component)
@@ -407,6 +441,8 @@ lib/brush_core/           platform-independent logic (unit tested; also an ESP-I
 src/main.cpp              app_main + UI task, LVGL glue, timekeeping, settings (NVS), app actions, OTA screen
 src/wifi_config.h         local Wi-Fi credentials + OTA token (git-ignored; optional)
 src/net/                  net.*: Wi-Fi station, mDNS, HTTP /ota endpoint (esp_ota_*)
+                          web.*: web page + /api (state snapshot and command queue to the UI task)
+web/index.html            device web page (live view, tap to start, settings, birthdays, themes)
 src/board/                hardware drivers
   pins.h                  pin map (from the board schematic)
   hal.h                   millis()/delay_ms()
