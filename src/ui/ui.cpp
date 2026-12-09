@@ -3231,7 +3231,8 @@ UiSettings s_ui_settings = {};
 struct tm s_last_tm = {};
 shower_tracker_t *s_shower = nullptr;
 lv_obj_t *s_shower_scr = nullptr, *s_sh_backdrop = nullptr, *s_sh_panel = nullptr;
-lv_obj_t *s_sh_title = nullptr, *s_sh_temp_label = nullptr, *s_sh_temp = nullptr, *s_sh_unit = nullptr;
+lv_obj_t *s_sh_title = nullptr, *s_sh_time_label = nullptr, *s_sh_time = nullptr;
+lv_obj_t *s_sh_temp_label = nullptr, *s_sh_temp = nullptr;
 lv_obj_t *s_sh_flow_label = nullptr, *s_sh_flow = nullptr, *s_sh_total_label = nullptr, *s_sh_total = nullptr;
 lv_obj_t *s_sh_hint = nullptr, *s_sh_waiting = nullptr;
 bool s_sh_open = false, s_sh_had_data = false;
@@ -3594,7 +3595,7 @@ void update_shower(uint32_t now_ms)
     label(s_sh_hint, txt->shower_hint, palette.date, 0, 359);
     label(s_sh_waiting, txt->shower_waiting, palette.clock, 0, 224);
     set_visible(s_sh_waiting, !visible);
-    for (lv_obj_t *obj : {s_sh_temp_label, s_sh_temp, s_sh_unit, s_sh_total_label, s_sh_total}) {
+    for (lv_obj_t *obj : {s_sh_time_label, s_sh_time, s_sh_temp_label, s_sh_temp, s_sh_total_label, s_sh_total}) {
         set_visible(obj, visible);
     }
     set_visible(s_sh_flow_label, running);
@@ -3602,23 +3603,37 @@ void update_shower(uint32_t now_ms)
     if (!visible) {
         return;
     }
+    // The shower time is the main figure; temperature, flow (while running) and litres share a row.
     char value[32];
-    snprintf(value, sizeof(value), "%u", s_shower->reading.temperature_c);
-    seg_set_text(s_sh_temp, value);
-    lv_obj_align(s_sh_temp, LV_ALIGN_TOP_MID, 0, 204);
-    seg_set_color(s_sh_temp, lv_color_hex(palette.clock));
-    label(s_sh_unit, "C", palette.clock, 92, 225);
-    label(s_sh_temp_label, txt->temperature, palette.date, 0, 180);
-    label(s_sh_flow_label, txt->flow, palette.date, -85, 294);
-    label(s_sh_total_label, txt->total, palette.date, running ? 85 : 0, 294);
+    const uint32_t seconds = brush_shower_duration_ms(s_shower, now_ms) / 1000u;
+    snprintf(value, sizeof(value), "%02u:%02u", (unsigned)(seconds / 60u), (unsigned)(seconds % 60u));
+    seg_set_text(s_sh_time, value);
+    lv_obj_align(s_sh_time, LV_ALIGN_TOP_MID, 0, 204);
+    seg_set_color(s_sh_time, lv_color_hex(palette.clock));
+    label(s_sh_time_label, txt->duration, palette.date, 0, 180);
+
+    // Three columns while running (smaller values so "8.0 L/min" fits), two once stopped.
+    const lv_font_t *row_font = running ? &tb_font_20 : &tb_font_28;
+    const int temp_x = running ? -112 : -85, total_x = running ? 112 : 85;
+    const int value_y = running ? 320 : 317;
+    for (lv_obj_t *obj : {s_sh_temp, s_sh_flow, s_sh_total}) {
+        if (lv_obj_get_style_text_font(obj, 0) != row_font) {
+            lv_obj_set_style_text_font(obj, row_font, 0);
+        }
+    }
+    label(s_sh_temp_label, txt->temperature, palette.date, temp_x, 294);
+    snprintf(value, sizeof(value), "%u \xC2\xB0" "C", s_shower->reading.temperature_c);
+    label(s_sh_temp, value, palette.clock, temp_x, value_y);
+    label(s_sh_flow_label, txt->flow, palette.date, 0, 294);
     if (s_shower->flow_valid) {
         snprintf(value, sizeof(value), "%.1f L/min", (double)s_shower->flow_lpm);
     } else {
         snprintf(value, sizeof(value), "-- L/min");
     }
-    label(s_sh_flow, value, palette.clock, -85, 317);
+    label(s_sh_flow, value, palette.clock, 0, value_y);
+    label(s_sh_total_label, txt->total, palette.date, total_x, 294);
     snprintf(value, sizeof(value), "%.1f L", (double)s_shower->total_pulses / 2560.0);
-    label(s_sh_total, value, palette.clock, running ? 85 : 0, 317);
+    label(s_sh_total, value, palette.clock, total_x, value_y);
 }
 
 void close_shower(bool dismiss)
@@ -3697,10 +3712,11 @@ void build_shower()
     lv_obj_set_clickable(s_sh_panel, false);
     lv_obj_set_scrollable(s_sh_panel, false);
     s_sh_title = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
+    s_sh_time_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
+    s_sh_time = seg_create(s_shower_scr, 70);
+    lv_obj_align(s_sh_time, LV_ALIGN_TOP_MID, 0, 204);
     s_sh_temp_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
-    s_sh_temp = seg_create(s_shower_scr, 70);
-    lv_obj_align(s_sh_temp, LV_ALIGN_TOP_MID, 0, 204);
-    s_sh_unit = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "C");
+    s_sh_temp = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
     s_sh_flow_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");
     s_sh_flow = make_label(s_shower_scr, &tb_font_28, COLOR_TEXT, "");
     s_sh_total_label = make_label(s_shower_scr, &tb_font_14, COLOR_MUTED, "");

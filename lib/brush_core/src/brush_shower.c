@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#define SHOWER_MIN(a, b) ((a) < (b) ? (a) : (b))
+
 bool brush_shower_parse(const uint8_t *mfg, size_t len, shower_adv_t *out)
 {
     if (!mfg || !out || len != 21 || mfg[0] != 0xEE || mfg[1] != 0xFA ||
@@ -32,6 +34,7 @@ void brush_shower_on_adv(shower_tracker_t *t, const uint8_t addr[6],
         }
         const uint64_t previous_total = brush_shower_visible(t, now_ms) ? t->total_pulses : 0;
         const uint32_t previous_progress = t->last_progress_ms;
+        const uint32_t previous_start = t->start_ms;
         const uint8_t previous_temperature = t->reading.temperature_c;
         brush_shower_init(t);
         t->seen = true;
@@ -41,6 +44,12 @@ void brush_shower_on_adv(shower_tracker_t *t, const uint8_t addr[6],
         t->flow_seconds = adv->seconds;
         t->flow_pulses = adv->pulses;
         t->last_progress_ms = now_ms;
+        if (previous_total > 0) {
+            t->start_ms = previous_start; /* resumed within the hold: the break counts */
+        } else {
+            /* The DHS counts seconds since the water came on, which may predate this packet. */
+            t->start_ms = now_ms - (adv->pulses > 0 ? SHOWER_MIN(adv->seconds, 3600u) * 1000u : 0u);
+        }
         if (previous_total > 0 && adv->pulses == 0) {
             t->last_progress_ms = previous_progress;
             t->reading.temperature_c = previous_temperature;
@@ -55,6 +64,9 @@ void brush_shower_on_adv(shower_tracker_t *t, const uint8_t addr[6],
     if (adv->pulses > t->reading.pulses) {
         if (!t->running && !brush_shower_visible(t, now_ms) && !t->dismissed) {
             t->total_pulses = 0;
+        }
+        if (t->total_pulses == 0) {
+            t->start_ms = now_ms;
         }
         t->total_pulses += adv->pulses - t->reading.pulses;
         if (!t->running && !t->dismissed) {
@@ -92,6 +104,14 @@ bool brush_shower_visible(const shower_tracker_t *t, uint32_t now_ms)
 {
     return t->seen && !t->dismissed && t->total_pulses > 0 &&
            (t->running || (uint32_t)(now_ms - t->last_progress_ms) < SHOWER_STOP_MS + SHOWER_HOLD_MS);
+}
+
+uint32_t brush_shower_duration_ms(const shower_tracker_t *t, uint32_t now_ms)
+{
+    if (!t->seen || t->total_pulses == 0) {
+        return 0;
+    }
+    return (t->running ? now_ms : t->last_progress_ms) - t->start_ms;
 }
 
 void brush_shower_dismiss(shower_tracker_t *t)

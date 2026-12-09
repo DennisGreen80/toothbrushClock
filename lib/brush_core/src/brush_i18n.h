@@ -47,6 +47,7 @@ typedef struct {
     const char *shower_finished;
     const char *shower_waiting;
     const char *temperature;
+    const char *duration; /* shower length label */
     const char *flow;
     const char *total;
     const char *shower_hint;

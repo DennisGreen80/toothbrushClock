@@ -36,6 +36,7 @@ typedef struct {
     uint16_t flow_seconds;
     uint32_t flow_pulses;
     uint32_t last_progress_ms;
+    uint32_t start_ms; /* When the (possibly resumed) shower started; breaks within the hold count. */
 } shower_tracker_t;
 
 void brush_shower_init(shower_tracker_t *t);
@@ -43,6 +44,9 @@ void brush_shower_on_adv(shower_tracker_t *t, const uint8_t addr[6],
                          const shower_adv_t *adv, uint32_t now_ms);
 void brush_shower_tick(shower_tracker_t *t, uint32_t now_ms);
 bool brush_shower_visible(const shower_tracker_t *t, uint32_t now_ms);
+/* Shower length: from the start until now while water runs, until the water stopped afterwards.
+ * Breaks that end within the 3-minute hold are included. */
+uint32_t brush_shower_duration_ms(const shower_tracker_t *t, uint32_t now_ms);
 void brush_shower_dismiss(shower_tracker_t *t);
 
 #ifdef __cplusplus
