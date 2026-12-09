@@ -50,7 +50,7 @@ constexpr uint32_t BACKLIGHT_STEP_MS = 8; // per 1 % brightness change -> smooth
 constexpr uint32_t UI_UPDATE_MS = 50;
 constexpr uint16_t LONG_PRESS_MS = 400; // hold time for settings / cancelling a timer
 constexpr uint32_t RTC_RESYNC_MS = 10 * 60 * 1000;
-constexpr int DRAW_BUF_LINES = 40;
+constexpr int DRAW_BUF_LINES = 30; // two buffers in internal RAM; leaves room for Wi-Fi
 constexpr uint32_t UI_TASK_STACK = 16 * 1024;
 // A freshly updated image confirms itself after running this long; a crash before that (or a
 // reset) makes the bootloader roll back to the previous firmware.

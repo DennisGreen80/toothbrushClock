@@ -8,6 +8,7 @@
 
 #include "esp_app_desc.h"
 #include "esp_event.h"
+#include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -206,24 +207,33 @@ static void on_event(void *, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
-// One-time stack setup, done the first time Wi-Fi is switched on.
+// One-time stack setup, done the first time Wi-Fi is switched on. Each step runs once, so switching
+// Wi-Fi on again after a failure (e.g. ESP_ERR_NO_MEM) retries only what is missing.
 static bool init_stack()
 {
+    static esp_netif_t *netif = nullptr;
     if (s_initialised) {
         return true;
     }
-    ESP_ERROR_CHECK(esp_netif_init());
-    const esp_err_t loop_err = esp_event_loop_create_default();
-    if (loop_err != ESP_OK && loop_err != ESP_ERR_INVALID_STATE) {
-        ESP_LOGE(TAG, "event loop: %s", esp_err_to_name(loop_err));
-        return false;
+    ESP_LOGI(TAG, "free internal RAM %u bytes (largest block %u)",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    if (!netif) {
+        ESP_ERROR_CHECK(esp_netif_init());
+        const esp_err_t loop_err = esp_event_loop_create_default();
+        if (loop_err != ESP_OK && loop_err != ESP_ERR_INVALID_STATE) {
+            ESP_LOGE(TAG, "event loop: %s", esp_err_to_name(loop_err));
+            return false;
+        }
+        netif = esp_netif_create_default_wifi_sta();
+        esp_netif_set_hostname(netif, hostname());
+        const esp_timer_create_args_t timer = {.callback = reconnect, .arg = nullptr,
+                                               .dispatch_method = ESP_TIMER_TASK, .name = "wifi_retry",
+                                               .skip_unhandled_events = true};
+        esp_timer_create(&timer, &s_reconnect_timer);
+        esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr, nullptr);
+        esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr, nullptr);
     }
-    esp_netif_t *netif = esp_netif_create_default_wifi_sta();
-    esp_netif_set_hostname(netif, hostname());
-
-    const esp_timer_create_args_t timer = {.callback = reconnect, .arg = nullptr, .dispatch_method = ESP_TIMER_TASK,
-                                           .name = "wifi_retry", .skip_unhandled_events = true};
-    esp_timer_create(&timer, &s_reconnect_timer);
 
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     const esp_err_t err = esp_wifi_init(&init);
@@ -231,8 +241,6 @@ static bool init_stack()
         ESP_LOGE(TAG, "Wi-Fi init: %s", esp_err_to_name(err));
         return false;
     }
-    esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr, nullptr);
-    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr, nullptr);
 
     wifi_config_t config = {};
     strncpy(reinterpret_cast<char *>(config.sta.ssid), WIFI_SSID, sizeof(config.sta.ssid));
@@ -244,7 +252,6 @@ static bool init_stack()
     s_initialised = true;
     return true;
 }
-
 
 bool net_configured() { return WIFI_SSID[0] != '\0'; }
 
