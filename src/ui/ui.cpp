@@ -134,15 +134,6 @@ constexpr uint32_t SCREENSAVER_DRIFT_DELAY_MS = 5 * 60 * 1000;
 constexpr uint32_t SCREENSAVER_POSITION_CYCLE_MS = 90000;
 constexpr float SCREENSAVER_SHIFT = 8.0f;
 
-struct Birthday {
-    int month;
-    int day;
-};
-
-constexpr std::initializer_list<Birthday> kBirthdays = {
-    // Add recurring dates as {month, day}. For example: {6, 14},
-};
-
 constexpr uint32_t FLAG_FRAME_MS = 50;
 constexpr uint32_t FLAG_WAVE_MS = 2400;
 constexpr lv_coord_t FLAG_BOX_WIDTH = 82, FLAG_BOX_HEIGHT = 80; // at scale 1
@@ -1763,10 +1754,10 @@ void update_festive_backdrop(lv_obj_t *obj, ClockFace face, uint32_t now_ms, int
     }
 }
 
-bool is_birthday(const struct tm &date)
+bool is_birthday(const struct tm &date, const UiSettings &settings)
 {
-    for (const Birthday &birthday : kBirthdays) {
-        if (birthday.month == date.tm_mon + 1 && birthday.day == date.tm_mday) {
+    for (int i = 0; i < settings.birthday_count && i < UI_MAX_BIRTHDAYS; i++) {
+        if (settings.birthdays[i].month == date.tm_mon + 1 && settings.birthdays[i].day == date.tm_mday) {
             return true;
         }
     }
@@ -1832,9 +1823,10 @@ void build_birthday_flags()
 // The pair of flags shows on the idle clock on listed birthdays and on the day they were switched on
 // in settings (`flags_date`); while the screensaver is on, one bigger flag takes over and drifts
 // with the clock.
-void update_birthday_flags(uint32_t now_ms, const struct tm &date, uint32_t flags_date, ClockFace face)
+void update_birthday_flags(uint32_t now_ms, const struct tm &date, const UiSettings &settings)
 {
-    const bool today = is_birthday(date) || flags_date == ui_date_key(date);
+    const ClockFace face = settings.clock_face;
+    const bool today = is_birthday(date, settings) || settings.flags_date == ui_date_key(date);
     const lv_opa_t base = today && s_core->count == 0 && face < CLOCK_FACE_GINGERBREAD
         ? s_idle_opa : LV_OPA_TRANSP;
     for (auto &flag : s_flags) {
@@ -3818,7 +3810,7 @@ void ui_update(uint32_t now_ms, const struct tm *local_time, uint16_t millis_in_
     apply_add(now_ms);
     apply_idle(now_ms, screensaver, settings.clock_face, LV_MIN(local_time->tm_sec, FLOWER_MARKS - 1),
                settings.custom_font);
-    update_birthday_flags(now_ms, *local_time, settings.flags_date, settings.clock_face);
+    update_birthday_flags(now_ms, *local_time, settings);
 
     char clock[8];
     snprintf(clock, sizeof(clock), "%02d:%02d", local_time->tm_hour, local_time->tm_min);
@@ -3920,6 +3912,21 @@ void ui_hide_update()
 void ui_set_wifi_available(bool available)
 {
     s_wifi_available = available;
+}
+
+const char *ui_screen_name()
+{
+    if (s_update_overlay) {
+        return "update";
+    }
+    lv_obj_t *active = lv_screen_active();
+    if (active == s_settings_scr || active == s_date_scr || active == s_themes_scr) {
+        return "settings";
+    }
+    if (s_sh_open) {
+        return "shower";
+    }
+    return s_cd_open ? "countdown" : "main";
 }
 
 void ui_open_settings(const struct tm *local_time, const UiSettings &settings)

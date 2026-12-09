@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toothbrush timer</title>
+<style>
+  /* On the device the fonts are served from /fonts/; opened from the repository they come from preview/fonts/. */
+  @font-face { font-family: 'Berkshire Swash'; src: url(fonts/berkshire-swash.woff2), url(../preview/fonts/berkshire-swash.woff2); }
+  @font-face { font-family: 'Fredoka'; font-weight: 600; src: url(fonts/fredoka.woff2), url(../preview/fonts/fredoka.woff2); }
+  @font-face { font-family: 'Cinzel Decorative'; font-weight: 700; src: url(fonts/cinzel-decorative.woff2), url(../preview/fonts/cinzel-decorative.woff2); }
+  @font-face { font-family: 'Mountains of Christmas'; font-weight: 700; src: url(fonts/mountains-of-christmas.woff2), url(../preview/fonts/mountains-of-christmas.woff2); }
+  @font-face { font-family: 'Kalam'; font-weight: 700; src: url(fonts/kalam.woff2), url(../preview/fonts/kalam.woff2); }
+  @font-face { font-family: 'Alfa Slab One'; src: url(fonts/alfa-slab-one.woff2), url(../preview/fonts/alfa-slab-one.woff2); }
+  @font-face { font-family: 'Playfair Display'; font-weight: 800; src: url(fonts/playfair-display.woff2), url(../preview/fonts/playfair-display.woff2); }
+  :root { color-scheme: dark; --surface: #1c1c1e; --line: #3a3a3c; --muted: #8e8e93; --accent: #3dd6f5; --ok: #1f8a4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: #0d0d0f; color: #ececec; font: 15px/1.5 'Segoe UI', Helvetica, Arial, sans-serif;
+         display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; align-items: flex-start; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .live { position: sticky; top: 24px; text-align: center; }
+  #live-screen { width: min(420px, 90vw); height: min(420px, 90vw); cursor: pointer; display: block; }
+  #live-screen svg { width: 100%; height: 100%; }
+  .status { color: var(--muted); min-height: 1.5em; margin-top: 8px; }
+  .status.error { color: #ff6961; }
+  form { width: min(520px, 92vw); }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #222; }
+  .row label { flex: 1; }
+  select, input[type=number], input[type=text] { background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  button { background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font: inherit; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .35; cursor: default; }
+  button.primary { background: var(--ok); border-color: var(--ok); color: #fff; font-weight: 600; }
+  .themes { display: grid; gap: 6px; }
+  .theme { display: grid; grid-template-columns: 64px 1fr auto auto auto auto; align-items: center; gap: 10px; padding: 6px 8px;
+           background: var(--surface); border: 1px solid transparent; border-radius: 12px; }
+  .theme.selected { border-color: var(--accent); }
+  .theme.disabled .thumb, .theme.disabled .name { opacity: .4; }
+  .theme .thumb svg { width: 64px; height: 64px; display: block; }
+  .theme button { padding: 4px 10px; }
+  .birthday { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+  .birthday input { width: 70px; }
+  .actions { position: sticky; bottom: 0; background: #0d0d0f; padding: 16px 0; display: flex; gap: 12px; align-items: center; }
+  .hint { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="live">
+  <h1 data-t="title"></h1>
+  <div id="live-screen" title=""></div>
+  <div class="status" id="status"></div>
+  <p><button type="button" id="start" data-t="start"></button></p>
+</div>
+
+<form id="form" autocomplete="off">
+  <h2 data-t="general"></h2>
+  <div class="row"><label for="lang" data-t="language"></label>
+    <select id="lang"><option value="0">English</option><option value="1">Dansk</option></select></div>
+  <div class="row"><label for="count_up" data-t="mode"></label>
+    <select id="count_up"><option value="0" data-t="countdown"></option><option value="1" data-t="countUp"></option></select></div>
+  <div class="row"><label for="duration" data-t="duration"></label>
+    <select id="duration"><option value="120">2:00</option><option value="100">1:40</option><option value="60">1:00</option><option value="40">0:40</option></select></div>
+  <div class="row"><label for="sound" data-t="sound"></label><input type="checkbox" id="sound"></div>
+  <div class="row"><label for="brightness" data-t="brightness"></label>
+    <select id="brightness"><option>25</option><option>50</option><option>75</option><option>100</option></select></div>
+  <div class="row"><label for="custom_font" data-t="customFont"></label><input type="checkbox" id="custom_font"></div>
+  <div class="row"><label for="wifi" data-t="wifi"></label><input type="checkbox" id="wifi"></div>
+
+  <h2 data-t="clock"></h2>
+  <div class="row"><span id="device-time"></span><button type="button" id="sync-time" data-t="syncTime"></button></div>
+
+  <h2 data-t="birthdays"></h2>
+  <div class="row"><label for="flags_today" data-t="flagsToday"></label><input type="checkbox" id="flags_today"></div>
+  <p class="hint" data-t="birthdaysHint"></p>
+  <div id="birthdays"></div>
+  <button type="button" id="add-birthday" data-t="addBirthday"></button>
+
+  <h2 data-t="themes"></h2>
+  <p class="hint" data-t="themesHint"></p>
+  <div class="themes" id="themes"></div>
+
+  <div class="actions">
+    <button type="submit" class="primary" id="save" data-t="save"></button>
+    <button type="button" id="revert" data-t="revert"></button>
+    <span class="hint" id="dirty"></span>
+  </div>
+</form>
+
+<script>
+'use strict';
+// sim.js is served by the device at /sim.js; opened from the repository it lives in preview/.
+function load(src, fallback) {
+  const script = document.createElement('script');
+  script.src = src;
+  script.onload = main;
+  script.onerror = () => fallback && load(fallback);
+  document.head.append(script);
+}
+load('sim.js', '../preview/sim.js');
+
+function main() {
+const { BrushCore, ShowerTracker, renderSVG, CLOCK_FACES, LANGS, faceName, strings } = window.BrushSim;
+
+// ---- Page text (follows the device language) -------------------------------------------------
+const TEXT = {
+  en: {
+    title: 'Toothbrush timer', start: 'Start brushing', general: 'General', language: 'Language', mode: 'Timer',
+    countdown: 'Count down', countUp: 'Count up', duration: 'Brushing time', sound: 'Sound', brightness: 'Brightness (%)',
+    customFont: 'Festive fonts', wifi: 'Wi-Fi (turning it off disconnects this page)', clock: 'Clock',
+    syncTime: "Use this computer's time", birthdays: 'Birthdays', flagsToday: 'Flags today',
+    birthdaysHint: 'Recurring dates that raise the Danish flags (up to 8).', addBirthday: 'Add birthday',
+    month: 'Month', day: 'Day', remove: 'Remove', themes: 'Themes',
+    themesHint: 'Tap a preview to use it; untick to hide it from swiping. Order is the swipe order.',
+    use: 'Use', up: '▲', down: '▼', save: 'Save', revert: 'Discard changes', unsaved: 'Unsaved changes',
+    saved: 'Saved', tapHint: 'Tap the clock to start a timer', settingsOpen: 'Settings are open on the device',
+    updating: 'The device is updating its firmware', offline: 'Device not reachable – retrying…',
+    tokenPrompt: 'Token (OTA_TOKEN in wifi_config.h):', mock: 'Demo mode – not connected to a device',
+    wifiOff: 'Turn off Wi-Fi? This page will lose its connection until Wi-Fi is switched on again in Settings.',
+  },
+  da: {
+    title: 'Tandbørstetimer', start: 'Start børstning', general: 'Generelt', language: 'Sprog', mode: 'Timer',
+    countdown: 'Nedtælling', countUp: 'Tæl op', duration: 'Børstetid', sound: 'Lyd', brightness: 'Lysstyrke (%)',
+    customFont: 'Festlige skrifttyper', wifi: 'Wi-Fi (slukker du, mister siden forbindelsen)', clock: 'Ur',
+    syncTime: 'Brug denne computers tid', birthdays: 'Fødselsdage', flagsToday: 'Flag i dag',
+    birthdaysHint: 'Faste datoer, hvor flagene kommer frem (op til 8).', addBirthday: 'Tilføj fødselsdag',
+    month: 'Måned', day: 'Dag', remove: 'Fjern', themes: 'Temaer',
+    themesHint: 'Tryk på et billede for at bruge temaet; fjern fluebenet for at springe det over. Rækkefølgen er swipe-rækkefølgen.',
+    use: 'Brug', up: '▲', down: '▼', save: 'Gem', revert: 'Fortryd ændringer', unsaved: 'Ikke gemte ændringer',
+    saved: 'Gemt', tapHint: 'Tryk på uret for at starte en timer', settingsOpen: 'Indstillinger er åbne på enheden',
+    updating: 'Enheden opdaterer sin software', offline: 'Enheden svarer ikke – prøver igen…',
+    tokenPrompt: 'Token (OTA_TOKEN i wifi_config.h):', mock: 'Demo – ikke forbundet til en enhed',
+    wifiOff: 'Slå Wi-Fi fra? Siden mister forbindelsen, indtil Wi-Fi slås til igen i Indstillinger.',
+  },
+};
+const MAX_BIRTHDAYS = 8;
+let lang = 'da';
+const t = key => (TEXT[lang] || TEXT.en)[key];
+
+// ---- API (real device, or an in-page mock when opened from disk / with ?mock) ---------------------
+const MOCK = location.protocol === 'file:' || new URLSearchParams(location.search).has('mock');
+const api = MOCK ? mockApi() : {
+  async state() {
+    const r = await fetch('/api/state', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  },
+  async post(path, body) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await fetch(path, { method: 'POST', body: new URLSearchParams(body || {}),
+        headers: { 'X-OTA-Token': localStorage.getItem('toothbrush-token') || '' } });
+      if (r.status === 403 && attempt === 0) {
+        const token = prompt(t('tokenPrompt'));
+        if (token === null) throw new Error('403');
+        localStorage.setItem('toothbrush-token', token);
+        continue;
+      }
+      const text = (await r.text()).trim();
+      if (!r.ok) throw new Error(text || r.status);
+      return text;
+    }
+  },
+};
+
+// Mirrors the firmware's /api endpoints (src/net/web.cpp) closely enough to try the page offline.
+function mockApi() {
+  const core = new BrushCore();
+  const settings = { lang: 1, count_up: 0, sound: 1, face: 0, brightness: 100, custom_font: 1, duration: 120,
+    flags_date: 0, wifi: 1, wifi_available: 1, faces: CLOCK_FACES.map((_, i) => [i, 1]), birthdays: [[6, 14]] };
+  const now = () => performance.now();
+  const snapshot = () => {
+    core.tick(now());
+    const d = new Date();
+    return {
+      now_ms: Math.round(now()), screen: 'main', settings: JSON.parse(JSON.stringify(settings)),
+      time: [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()],
+      duration_ms: settings.duration * 1000,
+      timers: core.timers.map((tm, i) => ({ elapsed_ms: core.elapsed(i, now()), state: ['running', 'paused', 'done'].indexOf(tm.state),
+        paused: core.isPaused(i) ? 1 : 0, color: tm.color, oralb: 0, finishing: tm.finishing ? 1 : 0, too_hard: 0 })),
+      shower: { visible: 0, running: 0, temperature: 0, flow_valid: 0, flow_lpm: 0, total_pulses: 0, duration_ms: 0 },
+    };
+  };
+  return {
+    async state() { return snapshot(); },
+    async post(path, body) {
+      if (path === '/api/start') { core.add(now()); return 'OK'; }
+      for (const key of ['lang', 'count_up', 'sound', 'face', 'brightness', 'custom_font', 'duration', 'flags_date', 'wifi']) {
+        if (key in body) settings[key] = Number(body[key]);
+      }
+      if ('faces' in body) settings.faces = body.faces.split('_').map(e => e.split('.').map(Number));
+      if ('birthdays' in body) settings.birthdays = body.birthdays ? body.birthdays.split('_').map(e => e.split('-').map(Number)) : [];
+      core.setDuration(settings.duration * 1000);
+      return 'OK';
+    },
+  };
+}
+
+// ---- Live view ------------------------------------------------------------------------------------
+let device = null;      // last /api/state
+let receivedAt = 0;     // performance.now() when it arrived
+let online = false;
+
+// Rebuilds the simulator objects from the snapshot, advanced to the current moment.
+function liveState() {
+  const s = device.settings, now = performance.now(), age = now - receivedAt;
+  const [y, mo, d, h, mi, se] = device.time;
+  const date = new Date(y, mo - 1, d, h, mi, se, 0);
+  date.setTime(date.getTime() + age);
+  const core = new BrushCore();
+  core.setDuration(device.duration_ms);
+  for (const tm of device.timers) {
+    const frozen = tm.paused || tm.finishing;
+    const elapsed = tm.elapsed_ms + (frozen ? 0 : age);
+    core.timers.push({
+      state: ['running', 'paused', 'done'][tm.state] || 'running', start: now - elapsed - (frozen ? 0 : 0),
+      pausedTotal: 0, pauseStart: frozen ? now : 0, marks: core.marksReached(Math.min(elapsed, device.duration_ms)),
+      color: tm.color, source: tm.oralb ? 'oralb' : 'manual', held: tm.paused && tm.state === 2,
+      pressureHigh: !!tm.too_hard, id: core.timers.length + 1, finishing: !!tm.finishing, finishMs: now,
+    });
+  }
+  const sh = device.shower;
+  const shower = sh.visible ? {
+    running: !!sh.running, reading: { temperatureC: sh.temperature }, flowValid: !!sh.flow_valid, flowLpm: sh.flow_lpm,
+    totalPulses: sh.total_pulses, visible: () => true, durationMs: () => sh.duration_ms + (sh.running ? age : 0),
+  } : new ShowerTracker();
+  const screen = device.screen === 'countdown' || device.screen === 'shower' ? device.screen : 'main';
+  return {
+    screen, core, shower, now, date, lang: LANGS[s.lang] || 'en', clockFace: CLOCK_FACES[s.face] || 'classic',
+    countUp: !!s.count_up, customFont: !!s.custom_font, flagsDate: s.flags_date, smileyAgeMs: 3000,
+    birthdayDates: s.birthdays,
+  };
+}
+
+function drawLive() {
+  if (!device) return;
+  document.getElementById('live-screen').innerHTML = renderSVG(liveState());
+}
+
+function setStatus(text, error) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.classList.toggle('error', !!error);
+}
+
+function statusFor(state) {
+  if (MOCK) return t('mock');
+  if (state.screen === 'settings') return t('settingsOpen');
+  if (state.screen === 'update') return t('updating');
+  return t('tapHint');
+}
+
+async function poll() {
+  try {
+    const state = await api.state();
+    device = state;
+    receivedAt = performance.now();
+    online = true;
+    lang = LANGS[state.settings.lang] || 'en';
+    if (!dirty) loadForm(state.settings);
+    applyText();
+    if (!document.getElementById('status').dataset.sticky) setStatus(statusFor(state));
+    const time = new Date(...[state.time[0], state.time[1] - 1, ...state.time.slice(2)]);
+    document.getElementById('device-time').textContent = time.toLocaleString(lang === 'da' ? 'da-DK' : 'en-GB');
+    document.getElementById('start').disabled = state.screen === 'settings' || state.screen === 'update';
+  } catch (e) {
+    online = false;
+    setStatus(t('offline'), true);
+  }
+}
+
+async function startTimer() {
+  if (!device || device.screen === 'settings' || device.screen === 'update') return;
+  try {
+    await api.post('/api/start');
+    poll();
+  } catch (e) {
+    flash(String(e.message || e), true);
+  }
+}
+
+function flash(text, error) {
+  const el = document.getElementById('status');
+  setStatus(text, error);
+  el.dataset.sticky = '1';
+  setTimeout(() => { delete el.dataset.sticky; }, 3000);
+}
+
+// ---- Settings form --------------------------------------------------------------------------------
+let form = null;   // edited copy of device settings
+let dirty = false;
+
+function markDirty() {
+  dirty = true;
+  document.getElementById('dirty').textContent = t('unsaved');
+}
+
+function loadForm(settings) {
+  form = JSON.parse(JSON.stringify(settings));
+  for (const id of ['lang', 'count_up', 'duration', 'brightness']) document.getElementById(id).value = String(form[id]);
+  for (const id of ['sound', 'custom_font', 'wifi']) document.getElementById(id).checked = !!form[id];
+  document.getElementById('wifi').disabled = !form.wifi_available;
+  document.getElementById('flags_today').checked = !!device && form.flags_date === todayKey();
+  renderBirthdays();
+  renderThemes();
+}
+
+function todayKey() {
+  const [y, m, d] = device.time;
+  return y * 10000 + m * 100 + d;
+}
+
+function renderBirthdays() {
+  const list = document.getElementById('birthdays');
+  list.replaceChildren(...form.birthdays.map(([month, day], i) => {
+    const row = document.createElement('div');
+    row.className = 'birthday';
+    const monthSelect = document.createElement('select');
+    const monthNames = strings(lang).months;
+    monthNames.forEach((name, m) => monthSelect.add(new Option(name, m + 1, false, m + 1 === month)));
+    monthSelect.onchange = () => { form.birthdays[i][0] = Number(monthSelect.value); markDirty(); };
+    const dayInput = document.createElement('input');
+    Object.assign(dayInput, { type: 'number', min: 1, max: 31, value: day, title: t('day') });
+    dayInput.oninput = () => { form.birthdays[i][1] = Number(dayInput.value); markDirty(); };
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = t('remove');
+    remove.onclick = () => { form.birthdays.splice(i, 1); markDirty(); renderBirthdays(); };
+    row.append(dayInput, monthSelect, remove);
+    return row;
+  }));
+  document.getElementById('add-birthday').disabled = form.birthdays.length >= MAX_BIRTHDAYS;
+}
+
+let thumbs = {};
+let thumbsKey = '';
+
+function thumbnail(id) {
+  const key = `${lang}|${form.custom_font}`;
+  if (key !== thumbsKey) { thumbs = {}; thumbsKey = key; }
+  if (!thumbs[id]) {
+    thumbs[id] = renderSVG({ core: new BrushCore(), clockFace: CLOCK_FACES[id], lang, customFont: !!form.custom_font,
+      now: 0, date: new Date(2026, 11, 24, 7, 42, 0) });
+  }
+  return thumbs[id];
+}
+
+function renderThemes() {
+  const txt = strings(lang);
+  const list = document.getElementById('themes');
+  list.replaceChildren(...form.faces.map(([id, enabled], position) => {
+    const row = document.createElement('div');
+    row.className = 'theme' + (id === form.face ? ' selected' : '') + (enabled ? '' : ' disabled');
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    thumb.innerHTML = thumbnail(id);
+    thumb.style.cursor = 'pointer';
+    thumb.onclick = () => select(position);
+    const name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = faceName(CLOCK_FACES[id], txt);
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = !!enabled;
+    toggle.disabled = enabled && form.faces.filter(f => f[1]).length === 1; // keep one enabled
+    toggle.onchange = () => {
+      form.faces[position][1] = toggle.checked ? 1 : 0;
+      if (!toggle.checked && id === form.face) form.face = (form.faces.find(f => f[1]) || form.faces[0])[0];
+      markDirty(); renderThemes();
+    };
+    const use = button(t('use'), () => select(position), id === form.face || !enabled);
+    const up = button(t('up'), () => move(position, -1), position === 0);
+    const down = button(t('down'), () => move(position, 1), position === form.faces.length - 1);
+    row.append(thumb, name, toggle, use, up, down);
+    return row;
+  }));
+}
+
+function button(label, onclick, disabled) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.disabled = !!disabled;
+  b.onclick = onclick;
+  return b;
+}
+
+function select(position) {
+  const [id, enabled] = form.faces[position];
+  if (!enabled) return;
+  form.face = id;
+  markDirty(); renderThemes();
+}
+
+function move(position, by) {
+  const other = position + by;
+  [form.faces[position], form.faces[other]] = [form.faces[other], form.faces[position]];
+  markDirty(); renderThemes();
+}
+
+// Form-encoded body understood by src/net/web.cpp (values need no URL decoding).
+function body(extra) {
+  const b = {
+    lang: form.lang, count_up: form.count_up, sound: form.sound ? 1 : 0, face: form.face, brightness: form.brightness,
+    custom_font: form.custom_font ? 1 : 0, duration: form.duration, wifi: form.wifi ? 1 : 0, flags_date: form.flags_date,
+    faces: form.faces.map(([id, enabled]) => `${id}.${enabled ? 1 : 0}`).join('_'),
+    birthdays: form.birthdays.filter(([m, d]) => m >= 1 && m <= 12 && d >= 1 && d <= 31).map(([m, d]) => `${m}-${d}`).join('_'),
+  };
+  return Object.assign(b, extra || {});
+}
+
+async function save(extra) {
+  if (form.wifi === 0 && device.settings.wifi && !confirm(t('wifiOff'))) return;
+  try {
+    await api.post('/api/settings', body(extra));
+    dirty = false;
+    document.getElementById('dirty').textContent = '';
+    flash(t('saved'));
+    setTimeout(poll, 400);
+  } catch (e) {
+    flash(String(e.message || e), true);
+  }
+}
+
+function applyText() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  document.getElementById('live-screen').title = t('tapHint');
+}
+
+// ---- Wiring -------------------------------------------------------------------------------------------
+document.getElementById('form').addEventListener('change', e => {
+  const el = e.target;
+  if (['lang', 'count_up', 'duration', 'brightness'].includes(el.id)) form[el.id] = Number(el.value);
+  else if (['sound', 'custom_font', 'wifi'].includes(el.id)) form[el.id] = el.checked ? 1 : 0;
+  else if (el.id === 'flags_today') form.flags_date = el.checked ? todayKey() : 0;
+  else return;
+  markDirty();
+  if (el.id === 'custom_font') renderThemes();
+});
+document.getElementById('form').addEventListener('submit', e => { e.preventDefault(); save(); });
+document.getElementById('revert').onclick = () => {
+  dirty = false;
+  document.getElementById('dirty').textContent = '';
+  if (device) loadForm(device.settings);
+};
+document.getElementById('add-birthday').onclick = () => {
+  if (form.birthdays.length >= MAX_BIRTHDAYS) return;
+  const d = new Date();
+  form.birthdays.push([d.getMonth() + 1, d.getDate()]);
+  markDirty(); renderBirthdays();
+};
+document.getElementById('sync-time').onclick = () => {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const time = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+  // Only the time: unsaved edits in the form stay unsaved.
+  api.post('/api/settings', { time }).then(() => { flash(t('saved')); setTimeout(poll, 400); },
+    e => flash(String(e.message || e), true));
+};
+document.getElementById('live-screen').onclick = startTimer;
+document.getElementById('start').onclick = startTimer;
+
+applyText();
+poll();
+setInterval(poll, 1000);
+setInterval(() => { if (online) drawLive(); }, 100);
+}
+</script>
+</body>
+</html>

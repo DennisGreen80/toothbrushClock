@@ -27,6 +27,7 @@
 #include "brush_core.h"
 #include "brush_oralb.h"
 #include "net/net.h"
+#include "net/web.h"
 #include "ui/ui.h"
 
 namespace {
@@ -248,6 +249,18 @@ void load_settings()
     s_settings.duration_s = duration >= 20 && duration <= 600 ? duration : DEFAULT_DURATION_S;
     s_settings.flags_date = nvs_u32("flags_date", 0);
     s_settings.wifi = nvs_u8("wifi", 0) != 0;
+    s_settings.birthday_count = 0;
+    if (s_nvs) {
+        uint8_t pairs[UI_MAX_BIRTHDAYS * 2];
+        size_t len = sizeof(pairs);
+        if (nvs_get_blob(s_nvs, "birthdays", pairs, &len) == ESP_OK && len % 2 == 0) {
+            for (size_t i = 0; i + 1 < len; i += 2) {
+                if (pairs[i] >= 1 && pairs[i] <= 12 && pairs[i + 1] >= 1 && pairs[i + 1] <= 31) {
+                    s_settings.birthdays[s_settings.birthday_count++] = {pairs[i], pairs[i + 1]};
+                }
+            }
+        }
+    }
     brush_faces_init(&s_settings.faces);
     if (s_nvs) {
         uint8_t entries[BRUSH_FACE_COUNT * 2];
@@ -289,6 +302,17 @@ void save_settings()
     nvs_set_u16(s_nvs, "duration", (uint16_t)s_settings.duration_s);
     nvs_set_u32(s_nvs, "flags_date", s_settings.flags_date);
     nvs_set_u8(s_nvs, "wifi", s_settings.wifi);
+    uint8_t pairs[UI_MAX_BIRTHDAYS * 2];
+    const int birthdays = LV_MIN(s_settings.birthday_count, UI_MAX_BIRTHDAYS);
+    for (int i = 0; i < birthdays; i++) {
+        pairs[2 * i] = s_settings.birthdays[i].month;
+        pairs[2 * i + 1] = s_settings.birthdays[i].day;
+    }
+    if (birthdays > 0) {
+        nvs_set_blob(s_nvs, "birthdays", pairs, (size_t)birthdays * 2);
+    } else {
+        nvs_erase_key(s_nvs, "birthdays"); // zero-length blobs are not allowed
+    }
     uint8_t entries[BRUSH_FACE_COUNT * 2];
     for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
         entries[2 * i] = s_settings.faces.entries[i].id;
@@ -402,6 +426,60 @@ void apply_wifi()
 {
     net_set_enabled(s_settings.wifi);
     oralb_scanner_set_share_radio(net_enabled());
+}
+
+constexpr uint32_t WEB_PUBLISH_MS = 250;
+
+// Shares the current state with the web page (net/web.cpp runs in the HTTP server task).
+void publish_web_state(uint32_t now_ms)
+{
+    static uint32_t last_ms = 0;
+    if (!net_enabled() || now_ms - last_ms < WEB_PUBLISH_MS) {
+        return;
+    }
+    last_ms = now_ms;
+    static WebSnapshot snap; // ~200 bytes; static keeps it off the UI task stack
+    snap.now_ms = now_ms;
+    get_local_time(&snap.local, nullptr);
+    snap.screen = ui_screen_name();
+    snap.settings = s_settings;
+    snap.duration_ms = s_core.cfg.duration_ms;
+    snap.timer_count = s_core.count;
+    for (int i = 0; i < s_core.count; i++) {
+        const brush_timer_t &t = s_core.timers[i];
+        snap.timers[i] = {brush_elapsed_ms(&s_core, i, now_ms), (uint8_t)t.state, t.color, t.source,
+                          brush_is_paused(&s_core, i), t.finishing, t.pressure_high};
+    }
+    snap.shower_visible = brush_shower_visible(&s_shower, now_ms);
+    snap.shower_running = s_shower.running;
+    snap.flow_valid = s_shower.flow_valid;
+    snap.temperature_c = s_shower.reading.temperature_c;
+    snap.flow_lpm = s_shower.flow_lpm;
+    snap.total_pulses = (uint32_t)s_shower.total_pulses;
+    snap.shower_ms = brush_shower_duration_ms(&s_shower, now_ms);
+    snap.wifi_available = net_configured();
+    web_publish(snap);
+}
+
+// Applies settings / taps queued by the web page, on the UI task like touches.
+void handle_web_commands(uint32_t now_ms)
+{
+    static WebCommand cmd;
+    while (web_poll_command(&cmd)) {
+        s_last_activity_ms = now_ms; // a remote change wakes the screen like a touch
+        if (cmd.type == WEB_CMD_START_TIMER) {
+            app_start_timer();
+            continue;
+        }
+        if (cmd.set_time) {
+            struct tm t = cmd.time;
+            mktime(&t); // normalises and fills tm_wday
+            set_system_time(t);
+            rtc_write(&t);
+        }
+        const struct tm unused = {};
+        app_settings_done(unused, false, false, cmd.settings);
+    }
 }
 
 // Mirrors the Wi-Fi OTA state on screen. Returns true while the update overlay is shown.
@@ -567,6 +645,7 @@ void setup()
     brush_oralb_init(&s_oralb);
     oralb_scanner_start(s_settings.wifi && net_configured());
     ui_set_wifi_available(net_configured());
+    web_init();
     apply_wifi();
     const esp_partition_t *running = esp_ota_get_running_partition();
     ESP_LOGI(TAG, "running from %s", running ? running->label : "?");
@@ -580,6 +659,7 @@ void loop()
 
     handle_oralb(now);
     handle_shower(now);
+    handle_web_commands(now);
     handle_core_events(now);
     if (s_core.count == 0) {
         s_core.first_color = (uint8_t)(esp_random() % BRUSH_MAX_TIMERS); // first timer gets a random color
@@ -597,6 +677,7 @@ void loop()
         ui_update(now, &local, ms, s_settings, screensaver_active(now));
     }
     update_backlight(now);
+    publish_web_state(now);
 
     if (now - last_resync_ms >= RTC_RESYNC_MS) {
         last_resync_ms = now;

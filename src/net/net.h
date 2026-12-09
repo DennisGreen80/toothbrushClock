@@ -1,5 +1,7 @@
-// Wi-Fi station + mDNS + an HTTP endpoint for pushing firmware updates (OTA).
+// Wi-Fi station + mDNS + an HTTP server with the web page (net/web.*) and firmware updates (OTA).
 //
+//   http://toothbrush.local/        settings page, live view, tap to start
+//   http://toothbrush.local/info    version / app slot
 //   curl -H "X-OTA-Token: <token>" --data-binary @firmware.bin http://toothbrush.local/ota
 //
 // Credentials and the token come from src/wifi_config.h. Everything runs in its own tasks; the UI

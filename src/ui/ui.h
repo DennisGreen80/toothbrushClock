@@ -33,6 +33,13 @@ enum ClockFace : uint8_t {
 
 static_assert(CLOCK_FACE_COUNT == BRUSH_FACE_COUNT, "Update the face list when adding a clock face");
 
+constexpr int UI_MAX_BIRTHDAYS = 8;
+
+struct UiBirthday {
+    uint8_t month; // 1-12
+    uint8_t day;   // 1-31
+};
+
 struct UiSettings {
     bool count_up;
     bool sound;
@@ -44,6 +51,8 @@ struct UiSettings {
     uint32_t flags_date; // YYYYMMDD the birthday flags were switched on for (only that day), 0 = off
     brush_faces_t faces; // ordered entries, including disabled faces
     bool wifi;           // Wi-Fi (for OTA updates) on; only effective when wifi_config.h has an SSID
+    uint8_t birthday_count;                 // recurring dates that raise the birthday flags
+    UiBirthday birthdays[UI_MAX_BIRTHDAYS]; // edited from the web page
 };
 
 // Calendar date as YYYYMMDD, as stored in UiSettings::flags_date.
@@ -65,6 +74,8 @@ void ui_show_update(uint8_t percent, bool failed);
 void ui_hide_update();
 // Whether the Wi-Fi setting can do anything (an SSID is configured); otherwise its button is dimmed.
 void ui_set_wifi_available(bool available);
+// What the device shows, for the web page: "main", "countdown", "shower", "settings" or "update".
+const char *ui_screen_name();
 
 // Implemented by the application (main.cpp). Called from LVGL event handlers.
 void app_start_timer();

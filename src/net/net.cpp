@@ -15,6 +15,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "mdns.h"
+#include "net/web.h"
 
 // Local, git-ignored settings; a fresh checkout builds without them (Wi-Fi stays off).
 #if __has_include("wifi_config.h")
@@ -164,15 +165,17 @@ static void start_services()
     config.stack_size = 8192;
     config.recv_wait_timeout = 15;
     config.lru_purge_enable = true;
+    config.max_uri_handlers = 16; // web page assets + API + /info + /ota
     if (httpd_start(&s_server, &config) != ESP_OK) {
         ESP_LOGE(TAG, "HTTP server failed to start");
         s_server = nullptr;
         return;
     }
-    const httpd_uri_t info = {.uri = "/", .method = HTTP_GET, .handler = info_handler, .user_ctx = nullptr};
+    const httpd_uri_t info = {.uri = "/info", .method = HTTP_GET, .handler = info_handler, .user_ctx = nullptr};
     const httpd_uri_t ota = {.uri = "/ota", .method = HTTP_POST, .handler = ota_handler, .user_ctx = nullptr};
     httpd_register_uri_handler(s_server, &info);
     httpd_register_uri_handler(s_server, &ota);
+    web_register(s_server, OTA_TOKEN);
 }
 
 static void reconnect(void *)
