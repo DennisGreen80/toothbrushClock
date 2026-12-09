@@ -165,12 +165,25 @@ static void start_services()
         ESP_LOGW(TAG, "mDNS unavailable; use the IP address");
     }
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.stack_size = 8192;
+    config.stack_size = 6144; // handlers keep their buffers static, not on the stack
     config.recv_wait_timeout = 15;
     config.lru_purge_enable = true;
+    config.max_open_sockets = 4;  // one browser + an upload is plenty
     config.max_uri_handlers = 16; // web page assets + API + /info + /ota
-    if (httpd_start(&s_server, &config) != ESP_OK) {
-        ESP_LOGE(TAG, "HTTP server failed to start");
+    esp_err_t err = httpd_start(&s_server, &config);
+    if (err != ESP_OK) {
+        // Task stacks come from internal RAM, which the display and Wi-Fi use heavily. The
+        // firmware runs from PSRAM (SPIRAM_XIP_FROM_PSRAM), so a PSRAM stack also survives flash
+        // writes during an OTA upload.
+        ESP_LOGW(TAG, "HTTP server (internal stack): %s, free internal RAM %u (largest %u); retrying in PSRAM",
+                 esp_err_to_name(err), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+        s_server = nullptr;
+        config.task_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+        err = httpd_start(&s_server, &config);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "HTTP server failed to start: %s", esp_err_to_name(err));
         s_server = nullptr;
         return;
     }
