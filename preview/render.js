@@ -49,7 +49,7 @@ function coreWith(timers) {
 function demoShower(finished) {
   const shower = new ShowerTracker();
   const end = NOW - (finished ? SHOWER.stopMs : 0);
-  for (const [seconds, litres, now] of [[92, 12.4 - 8 / 60, end - 1000], [93, 12.4, end]]) {
+  for (const [seconds, litres, now] of [[449, 60 - 8 / 60, end - 1000], [450, 60, end]]) {
     shower.onAdv('Oras DHS', parseShower(showerAdvert({session: 1, seconds, litres, temperatureC: 38})), now);
   }
   shower.tick(NOW);
@@ -110,6 +110,12 @@ const scenes = lang => ({
   '36-rustic': { screen: 'main', core: new BrushCore(), clockFace: 'rustic',
     date: new Date(2026, 11, 24, 7, 42, 48, 400) },
   '37-carol': { screen: 'main', core: new BrushCore(), clockFace: 'carol',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '38-ornaments': { screen: 'main', core: new BrushCore(), clockFace: 'ornaments',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '39-presents': { screen: 'main', core: new BrushCore(), clockFace: 'presents',
+    date: new Date(2026, 11, 24, 7, 42, 48, 400) },
+  '40-bokeh-lights': { screen: 'main', core: new BrushCore(), clockFace: 'bokeh-lights',
     date: new Date(2026, 11, 24, 7, 42, 48, 400) },
 });
 

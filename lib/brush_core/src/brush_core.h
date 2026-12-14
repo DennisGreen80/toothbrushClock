@@ -12,6 +12,7 @@ extern "C" {
 
 #define BRUSH_MAX_TIMERS 4
 #define BRUSH_QUADRANTS 4
+#define BRUSH_TIMER_COLOR_COUNT 7
 
 typedef enum {
     BT_RUNNING = 0,
@@ -30,7 +31,8 @@ typedef struct {
     uint32_t paused_total_ms;
     uint32_t pause_start_ms;
     uint8_t marks_fired; /* number of interval marks already signalled */
-    uint8_t color;       /* stable color slot 0..BRUSH_MAX_TIMERS-1 */
+    uint8_t color;       /* stable display slot 0..BRUSH_MAX_TIMERS-1 */
+    uint8_t palette;     /* selected timer color 0..BRUSH_TIMER_COLOR_COUNT-1 */
     uint8_t source;      /* brush_source_t */
     bool held;           /* a DONE timer whose time is frozen (brush switched off) */
     bool finishing;      /* cancelled early: frozen, shown as a rating until removed */
@@ -52,6 +54,7 @@ typedef struct {
     uint8_t count; /* active timers are always packed at [0, count) */
     uint16_t next_id;
     uint8_t first_color; /* color slot for a timer added when none are running */
+    uint32_t color_rng_state;
 } brush_core_t;
 
 typedef enum {
@@ -68,6 +71,8 @@ typedef struct {
 } brush_event_t;
 
 void brush_init(brush_core_t *c, const brush_cfg_t *cfg);
+/* Seeds the random, non-repeating palette choice for active timers. */
+void brush_seed_colors(brush_core_t *c, uint32_t seed);
 /* Changes the brushing time; marks move to its quarters. Meant for when no timers are running. */
 void brush_set_duration(brush_core_t *c, uint32_t duration_ms);
 

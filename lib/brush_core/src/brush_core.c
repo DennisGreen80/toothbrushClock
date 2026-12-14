@@ -17,6 +17,46 @@ void brush_set_duration(brush_core_t *c, uint32_t duration_ms)
     c->cfg.mark_ms = duration_ms / BRUSH_QUADRANTS;
 }
 
+void brush_seed_colors(brush_core_t *c, uint32_t seed)
+{
+    c->color_rng_state = seed;
+}
+
+static uint32_t next_color_random(brush_core_t *c)
+{
+    uint32_t x = c->color_rng_state ? c->color_rng_state : 0x6D2B79F5u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    c->color_rng_state = x;
+    return x;
+}
+
+static uint8_t random_palette(brush_core_t *c)
+{
+    bool used[BRUSH_TIMER_COLOR_COUNT] = {false};
+    for (uint8_t i = 0; i < c->count; i++) {
+        if (c->timers[i].palette < BRUSH_TIMER_COLOR_COUNT) {
+            used[c->timers[i].palette] = true;
+        }
+    }
+
+    uint8_t available = 0;
+    for (uint8_t palette = 0; palette < BRUSH_TIMER_COLOR_COUNT; palette++) {
+        if (!used[palette]) {
+            available++;
+        }
+    }
+    uint32_t choice = next_color_random(c) % available;
+
+    for (uint8_t palette = 0; palette < BRUSH_TIMER_COLOR_COUNT; palette++) {
+        if (!used[palette] && choice-- == 0) {
+            return palette;
+        }
+    }
+    return 0;
+}
+
 static uint8_t free_color(const brush_core_t *c)
 {
     if (c->count == 0) {
@@ -64,6 +104,7 @@ int brush_add_at(brush_core_t *c, uint32_t now_ms, uint32_t elapsed_ms, brush_so
     t->start_ms = now_ms - elapsed_ms;
     t->marks_fired = marks_reached(c, elapsed_ms);
     t->color = free_color(c);
+    t->palette = random_palette(c);
     t->source = (uint8_t)source;
     if (++c->next_id == 0) {
         c->next_id = 1;

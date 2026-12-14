@@ -27,7 +27,10 @@ typedef struct {
     const char *muted;
     const char *clock_face;
     const char *themes;
-    const char *theme_hint;
+    const char *all_themes;  /* theme filter matching every group */
+    const char *groups[3];   /* brush_face_group_t: everyday, Christmas, birthday */
+    const char *enable_all;  /* switches a whole theme group on */
+    const char *disable_all;
     const char *classic;
     const char *christmas;
     const char *reindeer;
@@ -43,6 +46,9 @@ typedef struct {
     const char *snowmen;
     const char *rustic;
     const char *carol;
+    const char *ornaments;
+    const char *presents;
+    const char *bokeh_lights;
     const char *shower;
     const char *shower_finished;
     const char *shower_waiting;

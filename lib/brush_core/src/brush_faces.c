@@ -1,5 +1,74 @@
 #include "brush_faces.h"
 
+/* Indexed by stable face ID (ClockFace in src/ui/ui.h); mirrored by FACE_GROUPS in preview/sim.js. */
+static const uint8_t kFaceGroups[BRUSH_FACE_COUNT] = {
+    BRUSH_GROUP_EVERYDAY,  /* classic */
+    BRUSH_GROUP_EVERYDAY,  /* synthwave */
+    BRUSH_GROUP_EVERYDAY,  /* flower power */
+    BRUSH_GROUP_CHRISTMAS, /* christmas */
+    BRUSH_GROUP_EVERYDAY,  /* 90s */
+    BRUSH_GROUP_CHRISTMAS, /* reindeer */
+    BRUSH_GROUP_CHRISTMAS, /* woven heart */
+    BRUSH_GROUP_CHRISTMAS, /* candy cane */
+    BRUSH_GROUP_CHRISTMAS, /* gingerbread */
+    BRUSH_GROUP_CHRISTMAS, /* sleigh */
+    BRUSH_GROUP_CHRISTMAS, /* tree */
+    BRUSH_GROUP_BIRTHDAY,  /* space party */
+    BRUSH_GROUP_BIRTHDAY,  /* fairytale */
+    BRUSH_GROUP_CHRISTMAS, /* snowy tree */
+    BRUSH_GROUP_CHRISTMAS, /* snowman */
+    BRUSH_GROUP_CHRISTMAS, /* snowmen */
+    BRUSH_GROUP_CHRISTMAS, /* rustic */
+    BRUSH_GROUP_CHRISTMAS, /* carol */
+    BRUSH_GROUP_CHRISTMAS, /* ornaments */
+    BRUSH_GROUP_CHRISTMAS, /* presents */
+    BRUSH_GROUP_CHRISTMAS, /* bokeh lights */
+};
+
+brush_face_group_t brush_face_group(uint8_t id)
+{
+    return id < BRUSH_FACE_COUNT ? (brush_face_group_t)kFaceGroups[id] : BRUSH_GROUP_EVERYDAY;
+}
+
+int brush_faces_filter(const brush_faces_t *faces, int filter, int *positions)
+{
+    int n = 0;
+    for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
+        if (filter == BRUSH_GROUP_ALL || (int)brush_face_group(faces->entries[i].id) == filter) {
+            positions[n++] = i;
+        }
+    }
+    return n;
+}
+
+bool brush_faces_group_enabled(const brush_faces_t *faces, int group)
+{
+    for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
+        if ((int)brush_face_group(faces->entries[i].id) == group && !faces->entries[i].enabled) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool brush_faces_set_group(brush_faces_t *faces, int group, bool enabled)
+{
+    if (group < 0 || group >= BRUSH_GROUP_COUNT) {
+        return false;
+    }
+    brush_faces_t updated = *faces;
+    for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
+        if ((int)brush_face_group(updated.entries[i].id) == group) {
+            updated.entries[i].enabled = enabled;
+        }
+    }
+    if (brush_faces_enabled_count(&updated) == 0) {
+        return false;
+    }
+    *faces = updated;
+    return true;
+}
+
 void brush_faces_init(brush_faces_t *faces)
 {
     for (int i = 0; i < BRUSH_FACE_COUNT; i++) {
@@ -94,12 +163,16 @@ bool brush_faces_toggle(brush_faces_t *faces, int position)
 
 bool brush_faces_move(brush_faces_t *faces, int position, bool up)
 {
-    const int other = position + (up ? -1 : 1);
-    if (position < 0 || position >= BRUSH_FACE_COUNT || other < 0 || other >= BRUSH_FACE_COUNT) {
+    return brush_faces_swap(faces, position, position + (up ? -1 : 1));
+}
+
+bool brush_faces_swap(brush_faces_t *faces, int a, int b)
+{
+    if (a < 0 || a >= BRUSH_FACE_COUNT || b < 0 || b >= BRUSH_FACE_COUNT || a == b) {
         return false;
     }
-    const brush_face_entry_t entry = faces->entries[position];
-    faces->entries[position] = faces->entries[other];
-    faces->entries[other] = entry;
+    const brush_face_entry_t entry = faces->entries[a];
+    faces->entries[a] = faces->entries[b];
+    faces->entries[b] = entry;
     return true;
 }

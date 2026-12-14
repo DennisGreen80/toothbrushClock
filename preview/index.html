@@ -53,7 +53,7 @@
   <label>Flow (L/min) <input id="shower-flow" type="range" min="2" max="15" step="0.5" value="8"></label>
   <label>Temperature (C) <input id="shower-temperature" type="range" min="20" max="50" value="38"></label>
   <p style="font-size:12px;color:#8e8e93">Readings stop 15 simulated seconds after water stops, then stay for 3 minutes.
-    Restart within that hold to continue the accumulated litres. Automatic switching waits for brushing or Settings.</p>
+    Restart within that hold to continue the accumulated litres and time (the break counts). Automatic switching waits for brushing or Settings.</p>
   <label><input type="checkbox" id="saver"> Preview long-idle screensaver</label>
   <button type="button" id="exit-saver" disabled>Exit screensaver</button>
   <label><input type="checkbox" id="birthday"> Preview birthday flags</label>
@@ -73,7 +73,7 @@
 </aside>
 <script src="sim.js"></script>
 <script>
-  const { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, renderSVG, SETTINGS_BUTTONS, DATE_SETTINGS_BUTTONS, THEME_BUTTONS, THEME_ROWS, themeButtonEnabled, defaultFaceList, restoreFaceList, nextFace, toggleFace, moveFace, PULSE, LANGS, CLOCK_FACES, SETTINGS_GEAR, dateKey } = window.BrushSim;
+  const { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, renderSVG, SETTINGS_BUTTONS, DATE_SETTINGS_BUTTONS, THEME_BUTTONS, THEME_ROWS, themeButtonEnabled, themePositions, groupEnabled, setFaceGroup, defaultFaceList, restoreFaceList, nextFace, toggleFace, PULSE, LANGS, CLOCK_FACES, SETTINGS_GEAR, dateKey } = window.BrushSim;
   const LONG_PRESS_MS = 400; // mirrors LONG_PRESS_MS in src/main.cpp
   const BEZEL = 20;
   const ADV_INTERVAL_MS = 250; // simulated time between advertisements
@@ -86,7 +86,7 @@
   let shower, showerDevice, showerHadData = false;
   let lastActivity = 0, saverLevel = 0, saverFrom = 0, saverTarget = false, saverStartReal = 0, saverSinceReal = 0;
   let forceSaver = false;
-  let prefs = { countUp: false, sound: true, lang: 'da', clockFace: 'classic', brightness: 100, customFont: true, duration: 120, flagsDate: 0, faces: defaultFaceList() };
+  let prefs = { countUp: false, sound: true, lang: 'da', clockFace: 'classic', brightness: 100, customFont: true, duration: 120, flagsDate: 0, wifi: false, faces: defaultFaceList() };
   let settings = null;
   const device = document.getElementById('device');
   const logEl = document.getElementById('log');
@@ -397,17 +397,21 @@
         break;
       }
       case 'theme-setting': {
-        const s = settings, position = (s.themePage || 0) * THEME_ROWS + target.row;
+        const s = settings, visible = themePositions(s), index = (s.themePage || 0) * THEME_ROWS + target.row;
+        const position = visible[index];
         if (target.id === 'back') { screen = 'settings'; fadeIn(); break; }
         if (target.id === 'prev') s.themePage--;
         else if (target.id === 'next') s.themePage++;
+        else if (target.id === 'filter') { s.themeFilter = target.filter; s.themePage = 0; }
+        else if (target.id === 'group') setFaceGroup(s.faces, s.themeFilter, !groupEnabled(s.faces, s.themeFilter));
         else if (target.id === 'select') s.clockFace = s.faces[position].id;
-        else if (target.id === 'toggle') {
-          toggleFace(s.faces, position);
-          if (!s.faces.some(e => e.id === s.clockFace && e.enabled)) s.clockFace = nextFace(s.faces, s.clockFace);
-        } else if (moveFace(s.faces, position, target.id === 'up')) {
-          s.themePage = Math.floor((position + (target.id === 'up' ? -1 : 1)) / THEME_ROWS);
+        else if (target.id === 'toggle') toggleFace(s.faces, position);
+        else {
+          const other = index + (target.id === 'up' ? -1 : 1);
+          [s.faces[position], s.faces[visible[other]]] = [s.faces[visible[other]], s.faces[position]];
+          s.themePage = Math.floor(other / THEME_ROWS);
         }
+        if (!s.faces.some(e => e.id === s.clockFace && e.enabled)) s.clockFace = nextFace(s.faces, s.clockFace);
         syncThemeSelector();
         break;
       }
@@ -418,14 +422,15 @@
           hourUp: () => s.hour = (s.hour + 1) % 24, hourDown: () => s.hour = (s.hour + 23) % 24,
           minUp: () => s.minute = (s.minute + 1) % 60, minDown: () => s.minute = (s.minute + 59) % 60,
           mode: () => s.countUp = !s.countUp, sound: () => s.sound = !s.sound,
+          wifi: () => s.wifi = !s.wifi,
           bright: () => s.brightness = s.brightness >= 100 ? 25 : s.brightness + 25,
           font: () => s.customFont = !s.customFont,
           flags: () => s.flagsDate = s.flagsDate === s.today ? 0 : s.today,
           duration: () => { const d = [120, 100, 60, 40]; s.duration = d[(d.indexOf(s.duration) + 1) % d.length]; },
-          face: () => { s.themePage = 0; screen = 'theme-settings'; fadeIn(); },
+          face: () => { s.themePage = 0; s.themeFilter = 'all'; screen = 'theme-settings'; fadeIn(); },
           lang: () => s.lang = LANGS[(LANGS.indexOf(s.lang) + 1) % LANGS.length],
           done: () => {
-            prefs = { countUp: s.countUp, sound: s.sound, lang: s.lang, clockFace: s.clockFace, brightness: s.brightness, customFont: s.customFont, duration: s.duration, flagsDate: s.flagsDate, faces: s.faces.map(e => ({ ...e })) };
+            prefs = { countUp: s.countUp, sound: s.sound, lang: s.lang, clockFace: s.clockFace, brightness: s.brightness,             customFont: s.customFont, duration: s.duration, flagsDate: s.flagsDate, wifi: s.wifi, faces: s.faces.map(e => ({ ...e })) };
             core.setDuration(s.duration * 1000);
             document.getElementById('sim-date').value = `${String(s.year).padStart(4, '0')}-${String(s.month).padStart(2, '0')}-${String(s.day).padStart(2, '0')}`;
             document.getElementById('lang').value = s.lang;

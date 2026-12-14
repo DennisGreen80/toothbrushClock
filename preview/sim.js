@@ -11,7 +11,7 @@
   const SCREEN = 480;
   const MAX_TIMERS = 4;
   const QUADRANTS = 4;
-  const TIMER_COLORS = ['#3DD6F5', '#FF7AB6', '#FFC24B', '#9B8CFF'];
+  const TIMER_COLORS = ['#3DD6F5', '#FF7AB6', '#FFC24B', '#9B8CFF', '#F06B78', '#69C58A', '#6595EF'];
   const COLOR_TEXT = '#ECECEC';
   const COLOR_MUTED = '#8E8E93';
   const COLOR_FAINT = '#5A5A5E';
@@ -24,7 +24,8 @@
   const OFF_SEGMENT_OPA = 18 / 255;
   const SCREENSAVER_DRIFT_DELAY_MS = 5 * 60 * 1000;
   const CLOCK_FACES = ['classic', 'synthwave', 'flower-power', 'christmas', 'nineties', 'reindeer', 'heart', 'candy',
-    'gingerbread', 'sleigh', 'tree', 'space-party', 'fairytale', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol'];
+    'gingerbread', 'sleigh', 'tree', 'space-party', 'fairytale', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol',
+    'ornaments', 'presents', 'bokeh-lights'];
   // Mirrors brush_faces.c; IDs stay stable when entries are reordered.
   const defaultFaceList = () => CLOCK_FACES.map(id => ({ id, enabled: true }));
   const validFaceList = entries => Array.isArray(entries) && entries.length === CLOCK_FACES.length &&
@@ -56,8 +57,10 @@
     [entries[position], entries[other]] = [entries[other], entries[position]];
     return true;
   }
-  const FESTIVE_FACES = ['gingerbread', 'sleigh', 'tree', 'space-party', 'fairytale', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol'];
-  const XMAS_FACES = ['christmas', 'reindeer', 'heart', 'candy', 'gingerbread', 'sleigh', 'tree', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol'];
+  const FESTIVE_FACES = ['gingerbread', 'sleigh', 'tree', 'space-party', 'fairytale', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol',
+    'ornaments', 'presents', 'bokeh-lights'];
+  const XMAS_FACES = ['christmas', 'reindeer', 'heart', 'candy', 'gingerbread', 'sleigh', 'tree', 'snow-tree', 'snowman', 'snowmen', 'rustic', 'carol',
+    'ornaments', 'presents', 'bokeh-lights'];
   const EXTRA_FACES = ['nineties', 'reindeer', 'heart', 'candy', ...FESTIVE_FACES];
   // Mirrors kFacePalettes in src/ui/ui.cpp.
   const FACE_PALETTE = {
@@ -79,6 +82,9 @@
     snowmen: { clock: '#4A3627', date: '#8E3B2E', hint: '#5F5E40', track: '#A9AF80', ring: '#8E3B2E', hintTop: 344, bg: '#C3C79A', rim: '#7E8656', ink: '#4A3627' },
     rustic: { clock: '#FFF4DF', date: '#FFD9A0', hint: '#F0D2B0', track: '#5E3A20', ring: '#D3263A', hintTop: 344, bg: '#8B5A34', rim: '#4E301B' },
     carol: { clock: '#221E1B', date: '#B3122E', hint: '#7A6F66', track: '#E3DDD2', ring: '#C8102E', hintTop: 344, bg: '#FBF8F1', rim: '#B9B2A4', ink: '#2A2522' },
+    ornaments: { clock: '#FFF3DE', date: '#D9C78E', hint: '#9DB6A3', track: '#243B2C', ring: '#E7B95C', hintTop: 344, bg: '#0D2118', rim: '#456347' },
+    presents: { clock: '#FFF3E0', date: '#F4D28C', hint: '#E2B5AE', track: '#5A2030', ring: '#F2C25B', hintTop: 344, bg: '#3A1020', rim: '#C99A45' },
+    'bokeh-lights': { clock: '#F3F4FF', date: '#BBC9E2', hint: '#91A7C7', track: '#182D46', ring: '#71D8F3', hintTop: 344, bg: '#071626', rim: '#244766' },
   };
   const SYNTH_GRID_COLORS = ['#A43983', '#7051B1', '#368DA2', '#6357AD'];
   const SYNTH_RING_COLORS = ['#FF53BB', '#A685FF', '#54E8F7', '#FFAB6B'];
@@ -99,7 +105,22 @@
   };
   const faceFont = face => FACE_FONTS[{ christmas: 'berkshire', reindeer: 'cinzel', heart: 'berkshire', candy: 'fredoka',
     gingerbread: 'fredoka', sleigh: 'cinzel', tree: 'fredoka', 'space-party': 'fredoka', fairytale: 'cinzel', 'snow-tree': 'fredoka',
-    snowman: 'mountains', snowmen: 'kalam', rustic: 'alfa', carol: 'playfair' }[face]];
+    snowman: 'mountains', snowmen: 'kalam', rustic: 'alfa', carol: 'playfair',
+    ornaments: 'berkshire', presents: 'fredoka', 'bokeh-lights': 'playfair' }[face]];
+  // Mirrors kFaceGroups in lib/brush_core/src/brush_faces.c.
+  const FACE_GROUPS = ['everyday', 'christmas', 'birthday'];
+  const faceGroup = face => ['classic', 'synthwave', 'flower-power', 'nineties'].includes(face) ? 'everyday'
+    : ['space-party', 'fairytale'].includes(face) ? 'birthday' : 'christmas';
+  // List positions of the faces in `filter` ('all' or a group), in list order.
+  const filterFaces = (entries, filter = 'all') =>
+    entries.flatMap((e, i) => filter === 'all' || faceGroup(e.id) === filter ? [i] : []);
+  const groupEnabled = (entries, group) => entries.every(e => faceGroup(e.id) !== group || e.enabled);
+  // Mirrors brush_faces_set_group(): refuses to disable the last enabled faces.
+  function setFaceGroup(entries, group, enabled) {
+    if (!enabled && entries.every(e => !e.enabled || faceGroup(e.id) === group)) return false;
+    for (const e of entries) if (faceGroup(e.id) === group) e.enabled = enabled;
+    return true;
+  }
   const SETTINGS_GEAR = { cx: 432, cy: 240, r: 22 };
   const FLOWER_MARKS = Array.from({ length: 60 }, (_, i) => {
     const angle = 2 * Math.PI * i / 60;
@@ -111,11 +132,15 @@
       language: 'English', hint: 'Tap to start brushing', paused: 'Paused', done: 'Done!', tooHard: 'Too hard', settings: 'Settings',
       dateLabel: 'Date', day: 'Day', month: 'Month', year: 'Year',
       countdown: 'Countdown', countUp: 'Count up', sound: 'Sound', muted: 'Muted', face: 'Face', themes: 'Themes',
-      themeHint: 'Tap a name to select. Keep one enabled.', classic: 'Classic', christmas: 'Christmas', reindeer: 'Reindeer', heart: 'Woven Heart', candy: 'Candy Cane', ok: 'Done',
+      allThemes: 'All', groups: { everyday: 'Everyday', christmas: 'Christmas', birthday: 'Birthday' },
+      enableAll: 'Enable all', disableAll: 'Disable all',
+      classic: 'Classic', christmas: 'Christmas', reindeer: 'Reindeer', heart: 'Woven Heart', candy: 'Candy Cane', ok: 'Done',
       gingerbread: 'Gingerbread Village', sleigh: "Santa's Sleigh", tree: 'Christmas Tree', spaceParty: 'Space Party', fairytale: 'Fairytale Party',
       snowTree: 'Snowy Tree', snowman: 'Jolly Snowman', snowmen: 'Snowman Trio', rustic: 'Rustic Wood', carol: 'Christmas Carol',
+      ornaments: 'Tree Ornaments', presents: 'Presents', bokehLights: 'Bokeh Lights',
       shower: 'Shower', showerFinished: 'Shower finished', showerWaiting: 'Waiting for water',
-      temperature: 'Temperature', flow: 'Flow', total: 'Total', showerHint: 'Tap or swipe up to dismiss',
+      temperature: 'Temperature', duration: 'Time', flow: 'Flow', total: 'Total', showerHint: 'Tap or swipe up to dismiss',
+      updating: 'Updating firmware', updateFailed: 'Update failed',
       daysToDecember: 'days until December', dayToDecember: 'day until December',
       daysToChristmas: 'days until Christmas', dayToChristmas: 'day until Christmas', merryChristmas: 'Merry Christmas',
       quadrants: ['Upper right', 'Lower right', 'Lower left', 'Upper left'],
@@ -126,11 +151,15 @@
     da: {
       language: 'Dansk', hint: 'Tryk for at børste', paused: 'Pause', done: 'Færdig!', tooHard: 'For hårdt', settings: 'Indstillinger',
       countdown: 'Nedtælling', countUp: 'Tæl op', sound: 'Lyd', muted: 'Lydløs', face: 'Urskive', themes: 'Temaer',
-      themeHint: 'Tryk på et navn. Behold et aktivt tema.', classic: 'Klassisk', christmas: 'Jul', reindeer: 'Rensdyr', heart: 'Julehjerte', candy: 'Slikstok', ok: 'Færdig',
+      allThemes: 'Alle', groups: { everyday: 'Hverdag', christmas: 'Jul', birthday: 'Fødselsdag' },
+      enableAll: 'Slå alle til', disableAll: 'Slå alle fra',
+      classic: 'Klassisk', christmas: 'Jul', reindeer: 'Rensdyr', heart: 'Julehjerte', candy: 'Slikstok', ok: 'Færdig',
       gingerbread: 'Honningkageby', sleigh: 'Julemandens kane', tree: 'Juletræ', spaceParty: 'Rumfest', fairytale: 'Eventyrfest',
+      ornaments: 'Julekugler', presents: 'Gaver', bokehLights: 'Slørede julelys',
       snowTree: 'Sneklædt juletræ', snowman: 'Glad snemand', snowmen: 'Tre snemænd', rustic: 'Rustik jul', carol: 'Julesang',
       shower: 'Brusebad', showerFinished: 'Bad afsluttet', showerWaiting: 'Venter på vand',
-      temperature: 'Temperatur', flow: 'Vandflow', total: 'I alt', showerHint: 'Tryk eller stryg op for at lukke',
+      temperature: 'Temperatur', duration: 'Tid', flow: 'Vandflow', total: 'I alt', showerHint: 'Tryk eller stryg op for at lukke',
+      updating: 'Opdaterer software', updateFailed: 'Opdatering mislykkedes',
       dateLabel: 'Dato', day: 'Dag', month: 'Måned', year: 'År',
       daysToDecember: 'dage til december', dayToDecember: 'dag til december',
       daysToChristmas: 'dage til jul', dayToChristmas: 'dag til jul', merryChristmas: 'Glædelig jul',
@@ -144,6 +173,7 @@
   const strings = lang => STRINGS[lang] || STRINGS.en;
   const faceName = (face, txt) => face === 'gingerbread' ? txt.gingerbread : face === 'sleigh' ? txt.sleigh :
     face === 'snowman' ? txt.snowman : face === 'snowmen' ? txt.snowmen : face === 'rustic' ? txt.rustic : face === 'carol' ? txt.carol :
+    face === 'ornaments' ? txt.ornaments : face === 'presents' ? txt.presents : face === 'bokeh-lights' ? txt.bokehLights :
     face === 'tree' ? txt.tree : face === 'snow-tree' ? txt.snowTree : face === 'space-party' ? txt.spaceParty : face === 'fairytale' ? txt.fairytale :
     face === 'candy' ? txt.candy : face === 'heart' ? txt.heart :
     face === 'reindeer' ? txt.reindeer : face === 'nineties' ? '90s' :
@@ -186,10 +216,13 @@
       let color = 0;
       if (this.timers.length === 0) color = (this.firstColor || 0) % MAX_TIMERS; // random in the simulator
       else while (this.timers.some(t => t.color === color)) color++;
+      const availablePalettes = TIMER_COLORS.map((_, i) => i).filter(palette =>
+        !this.timers.some(t => t.palette === palette));
+      const palette = availablePalettes[Math.floor(Math.random() * availablePalettes.length)];
       this.nextId = ((this.nextId || 0) % 65535) + 1;
       this.timers.push({
         state: elapsedMs >= this.cfg.durationMs ? 'done' : 'running', start: now - elapsedMs, pausedTotal: 0,
-        pauseStart: 0, marks: this.marksReached(elapsedMs), color, source: source || 'manual', held: false,
+        pauseStart: 0, marks: this.marksReached(elapsedMs), color, palette, source: source || 'manual', held: false,
         pressureHigh: false, id: this.nextId, finishing: false, finishMs: 0,
       });
       return this.timers.length - 1;
@@ -344,7 +377,7 @@
     constructor() {
       this.seen = this.running = this.dismissed = this.pending = this.flowValid = false;
       this.addr = null; this.reading = null; this.totalPulses = this.flowLpm = 0;
-      this.flowSeconds = this.flowPulses = this.lastProgressMs = 0;
+      this.flowSeconds = this.flowPulses = this.lastProgressMs = this.startMs = 0;
     }
     visible(now) {
       return this.seen && !this.dismissed && this.totalPulses > 0 &&
@@ -357,11 +390,13 @@
         if (this.seen && now - this.lastProgressMs < SHOWER.stopMs + SHOWER.holdMs &&
             ((adv.session - this.reading.session) & 65535) >= 32768) return;
         const previousTotal = this.visible(now) ? this.totalPulses : 0;
-        const previousProgress = this.lastProgressMs, previousTemperature = this.reading?.temperatureC;
+        const previousProgress = this.lastProgressMs, previousStart = this.startMs, previousTemperature = this.reading?.temperatureC;
         Object.assign(this, new ShowerTracker());
         this.seen = true; this.addr = addr; this.reading = { ...adv };
         this.totalPulses = previousTotal + adv.pulses;
         this.flowSeconds = adv.seconds; this.flowPulses = adv.pulses; this.lastProgressMs = now;
+        // Resumed within the hold: the break counts. Otherwise the DHS seconds date the water-on time.
+        this.startMs = previousTotal > 0 ? previousStart : now - (adv.pulses > 0 ? Math.min(adv.seconds, 3600) * 1000 : 0);
         if (previousTotal > 0 && adv.pulses === 0) {
           this.lastProgressMs = previousProgress;
           this.reading.temperatureC = previousTemperature;
@@ -372,6 +407,7 @@
       if (adv.seconds < this.reading.seconds || adv.pulses < this.reading.pulses) return;
       if (adv.pulses > this.reading.pulses) {
         if (!this.running && !this.visible(now) && !this.dismissed) this.totalPulses = 0;
+        if (this.totalPulses === 0) this.startMs = now;
         this.totalPulses += adv.pulses - this.reading.pulses;
         if (!this.running && !this.dismissed) this.pending = true;
         this.running = true; this.lastProgressMs = now;
@@ -389,6 +425,10 @@
         this.running = false; this.flowLpm = 0;
       }
       if (!this.visible(now)) this.pending = false;
+    }
+    // Mirrors brush_shower_duration_ms(): until now while running, until the water stopped after.
+    durationMs(now) {
+      return this.seen && this.totalPulses > 0 ? (this.running ? now : this.lastProgressMs) - this.startMs : 0;
     }
     dismiss() { this.dismissed = true; this.pending = false; }
   }
@@ -674,11 +714,11 @@
   };
 
   function screensaverAccent(elapsedMs) {
-    const segmentMs = 16000, phaseMs = elapsedMs % (segmentMs * MAX_TIMERS);
+    const segmentMs = 64000 / TIMER_COLORS.length, phaseMs = elapsedMs % 64000;
     const i = Math.floor(phaseMs / segmentMs);
     const t = (phaseMs % segmentMs) / segmentMs;
     const eased = t * t * (3 - 2 * t);
-    return mix(TIMER_COLORS[i], TIMER_COLORS[(i + 1) % MAX_TIMERS], 1 - eased);
+    return mix(TIMER_COLORS[i], TIMER_COLORS[(i + 1) % TIMER_COLORS.length], 1 - eased);
   }
 
   // ---- Screens -----------------------------------------------------------------------------------
@@ -698,7 +738,7 @@
       : tooHard ? txt.tooHard : ''; // quadrant names hidden for now (mirrors ui.cpp)
     const smiley = t.state === 'done' || t.finishing;
     // Light dials (palette.ink): timer colors darkened 30 % (card_color() in ui.cpp).
-    const base = TIMER_COLORS[t.color % MAX_TIMERS];
+    const base = TIMER_COLORS[t.palette];
     const color = ink ? mix(base, '#000000', 0.7) : base;
     return { id: t.id, state: t.state, color, quads, text: formatMMSS(secs), status, oralb, tooHard, smiley, ink };
   }
@@ -1183,7 +1223,7 @@
   }
 
   // Mirrors draw_festive_face() in src/ui/ui.cpp.
-  function festiveFace(face, now, second, circle, line, poly, rect, arc) {
+  function festiveFace(face, now, second, circle, softCircle, line, poly, rect, arc) {
     const p = FACE_PALETTE[face], time = Math.floor(now / 100) * 100;
     circle(240, 240, 224, p.rim);
     circle(240, 240, 221, p.bg);
@@ -1521,6 +1561,171 @@
       }
       return;
     }
+    if (face === 'ornaments') {
+      const gold='#E7B95C', thread='#C9A060', cream='#FFF4DC';
+      sprig(60,118,170,56,'#183D29','#39734A');
+      sprig(420,118,310,56,'#183D29','#39734A');
+      sprig(84,350,176,420,'#183D29','#39734A');
+      sprig(396,350,304,420,'#183D29','#39734A');
+      [[84,104],[112,88],[140,72],[340,72],[368,88],[396,104],[104,372],[376,372],[150,410],[330,410]].forEach(([x,y],i) => {
+        const lit=(Math.floor(time/500)+i*3)%5!==0;
+        if (lit) softCircle(x,y,7,'#FFD27A',0.35);
+        circle(x,y,3,lit ? '#FFF1C4' : '#8A7A52');
+      });
+      const hang=(x,top,bottom) => line(x,top,x,bottom,1,thread);
+      const bauble=(x,y,r,color,shine) => {
+        hang(x,y-r-26,y-r-3);
+        rect(x-5,y-r-5,10,7,2,gold);
+        circle(x,y,r,color);
+        arc(x,y,r-4,2,208,326,shine);
+        circle(x-idiv(r,3),y-idiv(r,3),Math.max(2,idiv(r,6)),shine);
+      };
+      const bell=(x,y,color,shade) => {
+        hang(x,y-28,y-2);
+        circle(x,y+10,10,color);
+        poly([[x-10,y+10],[x+10,y+10],[x+16,y+30],[x-16,y+30]],color);
+        rect(x-18,y+28,36,5,2,shade);
+        circle(x,y+35,4,shade);
+        line(x-5,y+8,x-8,y+24,2,cream);
+        poly([[x,y],[x-9,y-6],[x-8,y+4]],'#C8102E');
+        poly([[x,y],[x+9,y-6],[x+8,y+4]],'#C8102E');
+      };
+      const heart=(x,y,color,edge) => {
+        hang(x,y-34,y-9);
+        circle(x-8,y,11,edge);
+        circle(x+8,y,11,edge);
+        poly([[x-19,y+3],[x+19,y+3],[x,y+25]],edge);
+        circle(x-8,y,9,color);
+        circle(x+8,y,9,color);
+        poly([[x-16,y+3],[x+16,y+3],[x,y+21]],color);
+        circle(x-10,y-3,2,cream);
+      };
+      const cane=(x,y) => {
+        hang(x-10,y-40,y-13);
+        for (let k=0;k<6;k++) arc(x-10,y,13,6,180+k*30,210+k*30,k%2 ? CANDY.white : CANDY.red);
+        for (let k=0;k<5;k++) line(x,y+k*10,x,y+k*10+10,6,k%2 ? CANDY.white : CANDY.red);
+      };
+      bauble(124,146,26,'#A91F38','#F48A91');
+      bell(186,92,gold,'#B8862E');
+      hang(240,34,52);
+      star5(240,76,24,'#B3122E');
+      star5(240,76,14,'#E84A5F');
+      circle(240,76,3,gold);
+      heart(296,100,'#D6344B','#F2C25B');
+      cane(356,118);
+      bauble(402,172,14,'#286F4E','#8ED0A5');
+      bauble(140,394,22,'#286F4E','#8ED0A5');
+      bell(340,372,'#D9DCE3','#9DA3AE');
+      const flick=Math.floor(time/120)%4;
+      softCircle(240,378,18,'#FFD27A',0.22+0.04*flick);
+      rect(228,392,24,46,3,'#F4E6C8');
+      rect(228,404,24,5,0,'#C8102E');
+      rect(228,414,24,2,0,gold);
+      line(240,392,240,386,2,'#3A2A1E');
+      poly([[240,364+flick],[248,380],[240,390],[232,380]],'#F6A23C');
+      poly([[240,372+flick],[244,382],[240,388],[236,382]],'#FFF1B0');
+      poly([[240,436],[222,428],[204,436],[222,444]],'#2E7A44');
+      poly([[240,436],[258,428],[276,436],[258,444]],'#2E7A44');
+      circle(236,434,4,'#C8102E');
+      circle(244,434,4,'#C8102E');
+      circle(240,440,4,'#C8102E');
+      const glints=[[62,250],[214,138],[270,150],[96,300]];
+      for (let i=0;i<4;i++) {
+        const phase=(Math.floor(time/250)+i*3)%8;
+        if (phase<4) sparkle(glints[i][0],glints[i][1],3+phase,'#FFF9E8');
+      }
+      return;
+    }
+    if (face === 'presents') {
+      for (let i=0;i<16;i++) {
+        const x=64+(i*71)%352, y=34+(Math.floor(time/140)+i*23)%118;
+        if (i%3===0) line(x,y,x+4,y+4,2,'#F2C25B');
+        else circle(x,y,i%2 ? 2 : 1,i%2 ? '#FFF3E0' : '#F2C25B');
+      }
+      const bulbs=['#E5484D','#FFD58D','#5BBF7A','#6CB6FF'], SWAG=8;
+      for (const side of [-1,1]) {
+        const x0=240+side*22, y0=96, x1=240+side*172, y1=130;
+        const at=i => [x0+idiv((x1-x0)*i,SWAG), y0+idiv((y1-y0)*i,SWAG)+idiv(88*i*(SWAG-i),SWAG*SWAG)];
+        for (let i=1;i<=SWAG;i++) {
+          const [ax,ay]=at(i-1), [bx,by]=at(i);
+          line(ax,ay,bx,by,2,'#6B4A2A');
+        }
+        for (let i=1;i<=SWAG;i++) {
+          const [x,y]=at(i), color=bulbs[(i+(side>0 ? 2 : 0))%4];
+          const lit=(Math.floor(time/450)+i*3+(side>0 ? 5 : 0))%6!==0;
+          if (lit) softCircle(x,y+4,8,color,0.3);
+          circle(x,y+4,4,lit ? color : '#5A3A3A');
+        }
+      }
+      const velvet='#D21F3C', shade='#8E0B22';
+      for (const side of [-1,1]) {
+        const m=(x,y) => [240+side*(x-240),y];
+        poly([m(236,88),m(194,62),m(186,84),m(196,108)],velvet);
+        poly([m(234,88),m(204,72),m(200,86),m(206,100)],shade);
+        poly([m(234,94),m(212,140),m(224,144),m(240,98)],velvet);
+      }
+      circle(240,92,11,shade);
+      circle(240,92,8,velvet);
+      [[204,74],[196,90],[210,98],[276,74],[284,90],[270,98],[220,126],[260,126]].forEach(([x,y],i) => {
+        const lit=(Math.floor(time/600)+i)%4!==0;
+        softCircle(x,y,6,'#FFD58D',lit ? 0.45 : 0.15);
+        circle(x,y,2,lit ? '#FFF3C4' : '#C9A060');
+      });
+      sprig(92,352,176,436,'#1E4A2E','#4C8752');
+      sprig(388,352,304,436,'#1E4A2E','#4C8752');
+      const bauble=(x,y,r,color) => {
+        circle(x,y,r,color);
+        circle(x-idiv(r,3),y-idiv(r,3),Math.max(2,idiv(r,4)),'#FFF3E0');
+      };
+      bauble(126,392,10,'#F2C25B');
+      bauble(354,392,10,'#E5484D');
+      bauble(146,414,7,'#5BBF7A');
+      bauble(334,414,7,'#F2C25B');
+      const gift=(x,y,w,h,body,trim,ribbon,pattern) => {
+        rect(x,y+6,w,h-6,3,body);
+        if (pattern===1) {
+          for (let dy=y+14,row=0;dy<y+h-3;dy+=8,row++) {
+            for (let dx=x+5+(row%2)*5;dx<x+w-3;dx+=10) circle(dx,dy,2,trim);
+          }
+        } else if (pattern===2) {
+          for (let sx=x+6;sx<x+w-3;sx+=10) line(sx,y+9,sx,y+h-2,3,trim);
+        }
+        rect(x-3,y,w+6,9,2,trim);
+        rect(x+idiv(w,2)-3,y,6,h,0,ribbon);
+        rect(x,y+6+idiv(h-6,2)-2,w,5,0,ribbon);
+        const cx=x+idiv(w,2);
+        poly([[cx,y],[cx-13,y-9],[cx-11,y+3]],ribbon);
+        poly([[cx,y],[cx+13,y-9],[cx+11,y+3]],ribbon);
+        circle(cx,y,3,ribbon);
+      };
+      gift(157,410,52,32,'#D9A441','#F2C25B','#C8102E',0);
+      gift(213,404,54,38,'#1E7A4E','#2E9A62','#FFF3E0',2);
+      gift(271,410,52,32,'#E58FB0','#F6B8CE','#1F2A5C',0);
+      gift(186,376,50,30,'#C8102E','#F6D7A8','#F2C25B',1);
+      gift(242,378,52,28,'#D9DCE3','#B9BEC9','#2E9A62',2);
+      [[108,356],[372,356],[306,386],[170,388]].forEach(([x,y],i) => {
+        const phase=(Math.floor(time/260)+i*3)%8;
+        if (phase<4) sparkle(x,y,3+phase,'#FFF3E0');
+      });
+      return;
+    }
+    if (face === 'bokeh-lights') {
+      const lights=[
+        [57,62,15,'#F2A62D'],[139,54,10,'#ED3F58'],[227,67,14,'#27C99B'],[348,60,17,'#3B92EA'],
+        [421,111,12,'#EF4D53'],[63,154,11,'#29BADD'],[412,202,16,'#D52E58'],[53,259,16,'#E7484B'],
+        [425,294,12,'#D344A6'],[72,354,13,'#36C9A0'],[153,413,16,'#E9A02E'],[239,427,11,'#F4EAD0'],
+        [329,412,15,'#27B9D2'],[411,371,16,'#F06037'],[113,104,8,'#D94FA8'],[375,102,9,'#29C9A1'],
+        [102,293,8,'#E5C044'],[376,264,9,'#53A4F4'],[187,348,7,'#E33E51'],[298,104,7,'#F2A62D'],
+      ];
+      lights.forEach(([x,y,base,color],i) => {
+        const r=base+Math.round(1.5*Math.sin(time/1400+i*1.7));
+        softCircle(x,y,r+10,color,0.12);
+        softCircle(x,y,r+4,color,0.28);
+        softCircle(x,y,r,color,0.78);
+        softCircle(x-idiv(r,4),y-idiv(r,4),Math.max(2,idiv(r,5)),'#FFF2DB',0.58);
+      });
+      return;
+    }
     if (face === 'gingerbread') {
       arc(240,240,214,2,0,360,'#E8BFA9');
       house(94,102,64,42,'#A95D3E',true);
@@ -1706,6 +1911,9 @@
     const circle = (x, y, r, color) => {
       s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="${alpha}"/>`;
     };
+    const softCircle = (x, y, r, color, fraction) => {
+      s += `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="${(fraction * opa).toFixed(3)}"/>`;
+    };
     const line = (x, y, endX, endY, width, color) => {
       s += `<path d="M${x} ${y} L${endX} ${endY}" stroke="${color}" stroke-width="${width}" opacity="${alpha}"/>`;
     };
@@ -1723,7 +1931,7 @@
       const rect = (x,y,w,h,radius,color) => {
         s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${color}" opacity="${alpha}"/>`;
       };
-      festiveFace(face, now, second, circle, line, poly, rect, arc);
+      festiveFace(face, now, second, circle, softCircle, line, poly, rect, arc);
       return s + '</g>';
     }
     if (face === 'heart') {
@@ -1917,6 +2125,7 @@
     { id: 'hourDown', x: 182 - 36, y: 252 - 22, w: 72, h: 44 },
     { id: 'minUp', x: 298 - 36, y: 108 - 22, w: 72, h: 44 },
     { id: 'minDown', x: 298 - 36, y: 252 - 22, w: 72, h: 44 },
+    { id: 'wifi', x: 40, y: 168, w: 88, h: 44 },
     { id: 'mode', x: 44, y: 286, w: 140, h: 44 },
     { id: 'sound', x: 192, y: 286, w: 128, h: 44 },
     { id: 'bright', x: 328, y: 286, w: 108, h: 44 },
@@ -1939,6 +2148,11 @@
       const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
       if (b.id.endsWith('Up')) s += chevron(cx, cy, true, COLOR_TEXT);
       else if (b.id.endsWith('Down')) s += chevron(cx, cy, false, COLOR_TEXT);
+      else if (b.id === 'wifi') {
+        s += text(cx, cy, 20, COLOR_TEXT, `Wi\u2011Fi ${st.wifi ? '\u2713' : '\u2715'}`);
+        // Address below the button (ui_set_wifi_address); the simulator shows an example.
+        if (st.wifi) s += text(cx, 216 + LINE_H[14] / 2, 14, COLOR_MUTED, st.ip || '192.168.1.42');
+      }
       else if (b.id === 'mode') s += text(cx, cy, 20, COLOR_TEXT, st.countUp ? `\u2191 ${txt.countUp}` : `\u2193 ${txt.countdown}`);
       else if (b.id === 'sound') s += text(cx, cy, 20, COLOR_TEXT, st.sound ? `\u266A ${txt.sound}` : `\u00D7 ${txt.muted}`);
       else if (b.id === 'bright') s += text(cx, cy, 20, COLOR_TEXT, `\u25D0 ${st.brightness || 100}%`);
@@ -1991,42 +2205,58 @@
   }
 
   const THEME_ROWS = 3;
+  const THEME_FILTERS = ['all', ...FACE_GROUPS];
+  // Mirrors the theme screen built in src/ui/ui.cpp.
   const THEME_BUTTONS = Array.from({ length: THEME_ROWS }, (_, row) =>
     ['select', 'toggle', 'up', 'down'].map((control, column) => ({
       id: control, row, x: column === 0 ? 73 : 241 + (column - 1) * 52,
-      y: 140 + row * 66, w: column === 0 ? 160 : 44, h: 44,
-    }))).flat().concat([
+      y: 140 + row * 60, w: column === 0 ? 160 : 44, h: 44,
+    }))).flat().concat(THEME_FILTERS.map((filter, chip) => ({ id: 'filter', filter, x: 63 + chip * 90, y: 86, w: 84, h: 36 })), [
+      { id: 'group', x: 150, y: 322, w: 180, h: 36 },
       { id: 'prev', x: 117, y: 366, w: 52, h: 44 },
       { id: 'back', x: 185, y: 366, w: 110, h: 44 },
       { id: 'next', x: 311, y: 366, w: 52, h: 44 },
     ]);
 
+  // Visible list positions for the theme screen's current filter.
+  const themePositions = st => filterFaces(st.faces, st.themeFilter || 'all');
+  const themePages = st => Math.max(1, Math.ceil(themePositions(st).length / THEME_ROWS));
+
   function themeButtonEnabled(st, button) {
-    const page = st.themePage || 0;
+    const page = st.themePage || 0, filter = st.themeFilter || 'all', visible = themePositions(st);
     if (button.id === 'prev') return page > 0;
-    if (button.id === 'next') return (page + 1) * THEME_ROWS < st.faces.length;
-    if (button.id === 'back') return true;
-    const position = page * THEME_ROWS + button.row, entry = st.faces[position];
+    if (button.id === 'next') return page + 1 < themePages(st);
+    if (button.id === 'back' || button.id === 'filter') return true;
+    if (button.id === 'group') {
+      if (filter === 'all') return false;
+      return setFaceGroup(st.faces.map(e => ({ ...e })), filter, !groupEnabled(st.faces, filter));
+    }
+    const index = page * THEME_ROWS + button.row, entry = st.faces[visible[index]];
     if (!entry) return false;
     if (button.id === 'select') return entry.enabled;
     if (button.id === 'toggle') return !entry.enabled || st.faces.filter(e => e.enabled).length > 1;
-    return button.id === 'up' ? position > 0 : position < st.faces.length - 1;
+    return button.id === 'up' ? index > 0 : index < visible.length - 1;
   }
 
   function renderThemeSettings(st) {
-    const txt = strings(st.lang), page = st.themePage || 0;
-    let s = text(240, 48 + LINE_H[20] / 2, 20, COLOR_MUTED,
-      `${txt.themes} ${page + 1}/${Math.ceil(st.faces.length / THEME_ROWS)}`);
-    s += text(240, 94 + LINE_H[14] / 2, 14, COLOR_MUTED, txt.themeHint);
+    const txt = strings(st.lang), page = st.themePage || 0, filter = st.themeFilter || 'all', visible = themePositions(st);
+    let s = text(240, 48 + LINE_H[20] / 2, 20, COLOR_MUTED, `${txt.themes} ${page + 1}/${themePages(st)}`);
     for (const b of THEME_BUTTONS) {
-      const entry = st.faces[page * THEME_ROWS + b.row];
+      const entry = b.row !== undefined ? st.faces[visible[page * THEME_ROWS + b.row]] : undefined;
       if (b.row !== undefined && !entry) continue;
+      if (b.id === 'group' && filter === 'all') continue;
       const enabled = themeButtonEnabled(st, b), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-      const fill = b.id === 'back' || (b.id === 'select' && entry.id === st.clockFace) ? '#1F8A4C' : COLOR_SURFACE;
+      const fill = b.id === 'back' || (b.id === 'select' && entry.id === st.clockFace) ? '#1F8A4C'
+        : b.id === 'filter' && b.filter === filter ? '#2C5F8A' : COLOR_SURFACE;
       s += `<g opacity="${enabled ? 1 : 0.4}">` + rrect(b.x, b.y, b.x + b.w, b.y + b.h, fill, 1);
       if (b.id === 'up' || b.id === 'down') s += chevron(cx, cy, b.id === 'up', COLOR_TEXT);
-      else s += text(cx, cy, b.id === 'select' || b.id === 'toggle' ? 14 : 20, COLOR_TEXT,
+      else if (b.id === 'select' && filter === 'all') {
+        s += text(cx, cy - 8, 14, COLOR_TEXT, faceName(entry.id, txt));
+        s += text(cx, cy + 10, 14, COLOR_MUTED, txt.groups[faceGroup(entry.id)]);
+      } else s += text(cx, cy, b.id === 'prev' || b.id === 'next' || b.id === 'back' ? 20 : 14, COLOR_TEXT,
         b.id === 'select' ? faceName(entry.id, txt) : b.id === 'toggle' ? entry.enabled ? '\u2713' : '\u2715' :
+        b.id === 'filter' ? (b.filter === 'all' ? txt.allThemes : txt.groups[b.filter]) :
+        b.id === 'group' ? (groupEnabled(st.faces, filter) ? txt.disableAll : txt.enableAll) :
         b.id === 'prev' ? '\u2039' : b.id === 'next' ? '\u203A' : txt.ok);
       s += '</g>';
     }
@@ -2126,17 +2356,17 @@
     s += text(240, 140 + LINE_H[28] / 2, 28, palette.clock,
       visible && !running ? txt.showerFinished : txt.shower, font ? font.weight : 500, 1, font && font.family);
     if (visible) {
-      s += text(240, 180 + LINE_H[14] / 2, 14, palette.date, txt.temperature);
-      s += segCentered(240, 204, 70, String(shower.reading.temperatureC), palette.clock);
-      s += text(332, 225 + LINE_H[28] / 2, 28, palette.clock, 'C');
-      if (running) {
-        s += text(155, 294 + LINE_H[14] / 2, 14, palette.date, txt.flow);
-        s += text(155, 317 + LINE_H[28] / 2, 28, palette.clock,
-          `${shower.flowValid ? shower.flowLpm.toFixed(1) : '--'} L/min`);
-      }
-      const totalX = running ? 325 : 240;
-      s += text(totalX, 294 + LINE_H[14] / 2, 14, palette.date, txt.total);
-      s += text(totalX, 317 + LINE_H[28] / 2, 28, palette.clock, `${(shower.totalPulses / 2560).toFixed(1)} L`);
+      // Mirrors update_shower() in src/ui/ui.cpp: time first, then temperature / flow / litres.
+      const secs = Math.floor(shower.durationMs(state.now) / 1000);
+      s += text(240, 180 + LINE_H[14] / 2, 14, palette.date, txt.duration);
+      s += segCentered(240, 204, 70, `${pad2(Math.floor(secs / 60))}:${pad2(secs % 60)}`, palette.clock);
+      const size = running ? 20 : 28, valueY = running ? 320 : 317;
+      const tempX = running ? 128 : 155, totalX = running ? 352 : 325;
+      const cell = (x, label, value) =>
+        text(x, 294 + LINE_H[14] / 2, 14, palette.date, label) + text(x, valueY + LINE_H[size] / 2, size, palette.clock, value);
+      s += cell(tempX, txt.temperature, `${shower.reading.temperatureC} \u00B0C`);
+      if (running) s += cell(240, txt.flow, `${shower.flowValid ? shower.flowLpm.toFixed(1) : '--'} L/min`);
+      s += cell(totalX, txt.total, `${(shower.totalPulses / 2560).toFixed(1)} L`);
     } else {
       s += text(240, 224 + LINE_H[28] / 2, 28, palette.clock, txt.showerWaiting);
     }
@@ -2188,7 +2418,7 @@
       `<g transform="translate(${bezel} ${bezel})" clip-path="url(#screen)"><rect width="480" height="480" fill="#000"/>${content}</g></svg>`;
   }
 
-  const api = { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, formatMMSS, renderSVG, segWidth, SETTINGS_BUTTONS, DATE_SETTINGS_BUTTONS, THEME_BUTTONS, THEME_ROWS, themeButtonEnabled, defaultFaceList, validFaceList, restoreFaceList, nextFace, toggleFace, moveFace, MAX_TIMERS, PULSE, STRINGS, LANGS, CLOCK_FACES, SETTINGS_GEAR, xmasCountdown, dateKey };
+  const api = { BrushCore, BrushScene, ShowerTracker, parseShower, showerAdvert, SHOWER, OralbTracker, parseOralb, oralbAdvert, ORALB, layout, formatMMSS, renderSVG, segWidth, SETTINGS_BUTTONS, DATE_SETTINGS_BUTTONS, THEME_BUTTONS, THEME_ROWS, themeButtonEnabled, themePositions, FACE_GROUPS, faceGroup, filterFaces, groupEnabled, setFaceGroup, defaultFaceList, validFaceList, restoreFaceList, nextFace, toggleFace, moveFace, MAX_TIMERS, PULSE, STRINGS, LANGS, CLOCK_FACES, SETTINGS_GEAR, xmasCountdown, dateKey, faceName, strings };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BrushSim = api;
 })(typeof window !== 'undefined' ? window : globalThis);
