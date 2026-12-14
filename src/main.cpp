@@ -15,6 +15,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 
+#include "app_version.h"
 #include "board/buzzer.h"
 #include "board/display.h"
 #include "board/exio.h"
@@ -649,7 +650,7 @@ void setup()
     web_init();
     apply_wifi();
     const esp_partition_t *running = esp_ota_get_running_partition();
-    ESP_LOGI(TAG, "running from %s", running ? running->label : "?");
+    ESP_LOGI(TAG, "version %s, running from %s", app_version(), running ? running->label : "?");
 }
 
 void loop()

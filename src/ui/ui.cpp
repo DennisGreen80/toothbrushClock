@@ -1,5 +1,6 @@
 #include "ui/ui.h"
 
+#include "app_version.h"
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
@@ -3404,6 +3405,11 @@ void build_settings()
     lv_obj_set_pos(done, 291, 390);
     s_ok_label = make_label(done, &tb_font_20, 0xFFFFFF, "");
     lv_obj_center(s_ok_label);
+
+    // Firmware version under the bottom row, still inside the round screen.
+    lv_obj_t *version = make_label(s_settings_scr, &tb_font_14, COLOR_MUTED, "");
+    lv_label_set_text_fmt(version, "v%s", app_version());
+    lv_obj_align(version, LV_ALIGN_TOP_MID, 0, 442);
 
     s_date_scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(s_date_scr, lv_color_black(), 0);

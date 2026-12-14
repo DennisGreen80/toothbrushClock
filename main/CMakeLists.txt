@@ -16,6 +16,16 @@ if(NOT web_assets_result EQUAL 0)
     message(FATAL_ERROR "scripts/gen_web_assets.py failed")
 endif()
 
+# src/build_version.h: version.txt + build time. PlatformIO regenerates it before every build; with
+# idf.py the time is refreshed whenever CMake configures (e.g. `idf.py reconfigure build`).
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/../version.txt")
+execute_process(
+    COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/../scripts/gen_version.py"
+    RESULT_VARIABLE version_result)
+if(NOT version_result EQUAL 0)
+    message(FATAL_ERROR "scripts/gen_version.py failed")
+endif()
+
 idf_component_register(
     SRC_DIRS "../src" "../src/board" "../src/net" "../src/ui" "../src/ui/fonts"
     INCLUDE_DIRS "../src"
