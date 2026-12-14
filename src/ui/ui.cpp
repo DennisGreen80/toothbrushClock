@@ -16,7 +16,9 @@
 namespace {
 
 // ---- Look & feel (mirrored in preview/sim.js) ----------------------------------------
-const uint32_t kTimerColors[BRUSH_MAX_TIMERS] = {0x3DD6F5, 0xFF7AB6, 0xFFC24B, 0x9B8CFF};
+const uint32_t kTimerColors[BRUSH_TIMER_COLOR_COUNT] = {
+    0x3DD6F5, 0xFF7AB6, 0xFFC24B, 0x9B8CFF, 0xF06B78, 0x69C58A, 0x6595EF,
+};
 constexpr uint32_t COLOR_TEXT = 0xECECEC;
 constexpr uint32_t COLOR_MUTED = 0x8E8E93;
 constexpr uint32_t COLOR_FAINT = 0x5A5A5E;
@@ -85,6 +87,9 @@ const FacePalette kFacePalettes[CLOCK_FACE_COUNT] = {
     {0x4A3627, 0x8E3B2E, 0x5F5E40, 0xA9AF80, 0x8E3B2E, 344, 0xC3C79A, 0x7E8656, RIM_PLAIN, 0x4A3627}, // snowmen
     {0xFFF4DF, 0xFFD9A0, 0xF0D2B0, 0x5E3A20, 0xD3263A, 344, 0x8B5A34, 0x4E301B, RIM_PLAIN, 0},        // rustic
     {0x221E1B, 0xB3122E, 0x7A6F66, 0xE3DDD2, 0xC8102E, 344, 0xFBF8F1, 0xB9B2A4, RIM_PLAIN, 0x2A2522}, // carol
+    {0xFFF3DE, 0xD9C78E, 0x9DB6A3, 0x243B2C, 0xE7B95C, 344, 0x0D2118, 0x456347, RIM_PLAIN, 0}, // ornaments
+    {0xFFF3E0, 0xF4D28C, 0xE2B5AE, 0x5A2030, 0xF2C25B, 344, 0x3A1020, 0xC99A45, RIM_PLAIN, 0}, // presents
+    {0xF3F4FF, 0xBBC9E2, 0x91A7C7, 0x182D46, 0x71D8F3, 344, 0x071626, 0x244766, RIM_PLAIN, 0}, // bokeh lights
 };
 const FacePalette *s_palette = &kFacePalettes[CLOCK_FACE_CLASSIC]; // current face
 
@@ -98,9 +103,11 @@ FaceFonts face_fonts(ClockFace face, bool enabled)
     if (enabled) {
         switch (face) {
         case CLOCK_FACE_CHRISTMAS:
+        case CLOCK_FACE_ORNAMENTS:
         case CLOCK_FACE_HEART: return {&tb_font_berkshire_clock, &tb_font_berkshire_28};
         case CLOCK_FACE_REINDEER: return {&tb_font_cinzel_clock, &tb_font_cinzel_28};
         case CLOCK_FACE_CANDY:
+        case CLOCK_FACE_PRESENTS:
         case CLOCK_FACE_GINGERBREAD:
         case CLOCK_FACE_TREE:
         case CLOCK_FACE_SNOW_TREE:
@@ -110,7 +117,8 @@ FaceFonts face_fonts(ClockFace face, bool enabled)
         case CLOCK_FACE_SNOWMAN: return {&tb_font_mountains_clock, &tb_font_mountains_28};
         case CLOCK_FACE_SNOWMEN: return {&tb_font_kalam_clock, &tb_font_kalam_28};
         case CLOCK_FACE_RUSTIC: return {&tb_font_alfa_clock, &tb_font_alfa_28};
-        case CLOCK_FACE_CAROL: return {&tb_font_playfair_clock, &tb_font_playfair_28};
+        case CLOCK_FACE_CAROL:
+        case CLOCK_FACE_BOKEH: return {&tb_font_playfair_clock, &tb_font_playfair_28};
         default: break;
         }
     }
@@ -129,7 +137,7 @@ uint32_t card_color(uint32_t color)
 constexpr lv_coord_t GEAR_CX = 432, GEAR_CY = 240, GEAR_SIZE = 44;
 constexpr uint32_t SCREENSAVER_TRANSITION_MS = 1400;
 constexpr uint32_t SCREENSAVER_COLOR_CYCLE_MS = 64000;
-constexpr uint32_t SCREENSAVER_COLOR_SEGMENT_MS = SCREENSAVER_COLOR_CYCLE_MS / BRUSH_MAX_TIMERS;
+constexpr uint32_t SCREENSAVER_COLOR_SEGMENT_MS = SCREENSAVER_COLOR_CYCLE_MS / BRUSH_TIMER_COLOR_COUNT;
 constexpr uint32_t SCREENSAVER_DRIFT_DELAY_MS = 5 * 60 * 1000;
 constexpr uint32_t SCREENSAVER_POSITION_CYCLE_MS = 90000;
 constexpr float SCREENSAVER_SHIFT = 8.0f;
@@ -293,19 +301,25 @@ lv_obj_t *s_date_year_value = nullptr;
 lv_obj_t *s_date_done_label = nullptr;
 lv_obj_t *s_date_menu_label = nullptr;
 constexpr int THEME_ROWS = 3;
+constexpr int THEME_FILTERS = BRUSH_GROUP_COUNT + 1; // chip 0 = all, then one per group
 lv_obj_t *s_themes_scr = nullptr;
 lv_obj_t *s_themes_title = nullptr;
-lv_obj_t *s_themes_hint = nullptr;
 lv_obj_t *s_themes_done = nullptr;
 lv_obj_t *s_themes_prev = nullptr;
 lv_obj_t *s_themes_next = nullptr;
+lv_obj_t *s_theme_chips[THEME_FILTERS] = {};
+lv_obj_t *s_theme_chip_labels[THEME_FILTERS] = {};
+lv_obj_t *s_theme_group_button = nullptr;
+lv_obj_t *s_theme_group_label = nullptr;
 struct ThemeRow {
     lv_obj_t *buttons[4];
     lv_obj_t *name;
+    lv_obj_t *group;
     lv_obj_t *enabled;
 };
 ThemeRow s_theme_rows[THEME_ROWS] = {};
 int s_theme_page = 0;
+int s_theme_filter = BRUSH_GROUP_ALL;
 
 lv_opa_t to_opa(float o)
 {
@@ -1013,9 +1027,10 @@ void draw_candy_face(const Circle &circle, const Line &line, const Poly &poly, c
 }
 
 // Full festive scenes; geometry is mirrored by festiveFace() in preview/sim.js.
-template <typename Circle, typename Line, typename Poly, typename Rect, typename Arc>
-void draw_festive_face(ClockFace face, uint32_t now_ms, int second, const Circle &circle, const Line &line,
-                       const Poly &poly, const Rect &rect, const Arc &arc)
+template <typename Circle, typename CircleAlpha, typename Line, typename Poly, typename Rect, typename Arc>
+void draw_festive_face(ClockFace face, uint32_t now_ms, int second, const Circle &circle,
+                       const CircleAlpha &circle_alpha, const Line &line, const Poly &poly, const Rect &rect,
+                       const Arc &arc)
 {
     const FacePalette &p = kFacePalettes[face];
     circle(240, 240, 224, p.rim);
@@ -1137,6 +1152,203 @@ void draw_festive_face(ClockFace face, uint32_t now_ms, int second, const Circle
         circle(x, y, r, 0xC8102E);
         circle(x - r / 3, y - r / 3, LV_MAX(1, r / 3), 0xF39AA5);
     };
+
+    if (face == CLOCK_FACE_ORNAMENTS) {
+        // A playful mix of hanging decorations, kept clear of the clock (y 190-260) and date (y 312-342).
+        constexpr uint32_t gold = 0xE7B95C, thread = 0xC9A060, cream = 0xFFF4DC;
+        sprig(60, 118, 170, 56, 0x183D29, 0x39734A);
+        sprig(420, 118, 310, 56, 0x183D29, 0x39734A);
+        sprig(84, 350, 176, 420, 0x183D29, 0x39734A);
+        sprig(396, 350, 304, 420, 0x183D29, 0x39734A);
+        constexpr int lights[][2] = {{84, 104}, {112, 88}, {140, 72}, {340, 72}, {368, 88},
+                                     {396, 104}, {104, 372}, {376, 372}, {150, 410}, {330, 410}};
+        for (int i = 0; i < 10; i++) {
+            const bool lit = (now_ms / 500 + i * 3) % 5 != 0;
+            if (lit) circle_alpha(lights[i][0], lights[i][1], 7, 0xFFD27A, 0.35f);
+            circle(lights[i][0], lights[i][1], 3, lit ? 0xFFF1C4 : 0x8A7A52);
+        }
+        const auto hang = [&](int x, int top, int bottom) { line(x, top, x, bottom, 1, thread); };
+        const auto bauble = [&](int x, int y, int r, uint32_t color, uint32_t shine) {
+            hang(x, y - r - 26, y - r - 3);
+            rect(x - 5, y - r - 5, 10, 7, 2, gold);
+            circle(x, y, r, color);
+            arc(x, y, r - 4, 2, 208, 326, shine, false);
+            circle(x - r / 3, y - r / 3, LV_MAX(2, r / 6), shine);
+        };
+        // `y` is the top of the bell; a small red bow sits on its crown.
+        const auto bell = [&](int x, int y, uint32_t color, uint32_t shade) {
+            hang(x, y - 28, y - 2);
+            circle(x, y + 10, 10, color);
+            poly({pt(x - 10, y + 10), pt(x + 10, y + 10), pt(x + 16, y + 30), pt(x - 16, y + 30)}, color);
+            rect(x - 18, y + 28, 36, 5, 2, shade);
+            circle(x, y + 35, 4, shade);
+            line(x - 5, y + 8, x - 8, y + 24, 2, cream);
+            poly({pt(x, y), pt(x - 9, y - 6), pt(x - 8, y + 4)}, 0xC8102E);
+            poly({pt(x, y), pt(x + 9, y - 6), pt(x + 8, y + 4)}, 0xC8102E);
+        };
+        const auto heart = [&](int x, int y, uint32_t color, uint32_t edge) {
+            hang(x, y - 34, y - 9);
+            circle(x - 8, y, 11, edge);
+            circle(x + 8, y, 11, edge);
+            poly({pt(x - 19, y + 3), pt(x + 19, y + 3), pt(x, y + 25)}, edge);
+            circle(x - 8, y, 9, color);
+            circle(x + 8, y, 9, color);
+            poly({pt(x - 16, y + 3), pt(x + 16, y + 3), pt(x, y + 21)}, color);
+            circle(x - 10, y - 3, 2, cream);
+        };
+        // Candy cane hooked over a branch; `x` is the stem, `y` the hook's centre line.
+        const auto cane = [&](int x, int y) {
+            hang(x - 10, y - 40, y - 13);
+            for (int k = 0; k < 6; k++) {
+                arc(x - 10, y, 13, 6, 180 + k * 30, 210 + k * 30, k % 2 ? CANDY_WHITE : CANDY_RED, false);
+            }
+            for (int k = 0; k < 5; k++) line(x, y + k * 10, x, y + k * 10 + 10, 6, k % 2 ? CANDY_WHITE : CANDY_RED);
+        };
+        bauble(124, 146, 26, 0xA91F38, 0xF48A91);
+        bell(186, 92, gold, 0xB8862E);
+        hang(240, 34, 52);
+        star5(240, 76, 24, 0xB3122E);
+        star5(240, 76, 14, 0xE84A5F);
+        circle(240, 76, 3, gold);
+        heart(296, 100, 0xD6344B, 0xF2C25B);
+        cane(356, 118);
+        bauble(402, 172, 14, 0x286F4E, 0x8ED0A5);
+        bauble(140, 394, 22, 0x286F4E, 0x8ED0A5);
+        bell(340, 372, 0xD9DCE3, 0x9DA3AE);
+
+        // A candle with a flickering flame on a sprig of holly.
+        const int flick = (int)((now_ms / 120) % 4);
+        circle_alpha(240, 378, 18, 0xFFD27A, 0.22f + 0.04f * flick);
+        rect(228, 392, 24, 46, 3, 0xF4E6C8);
+        rect(228, 404, 24, 5, 0, 0xC8102E);
+        rect(228, 414, 24, 2, 0, gold);
+        line(240, 392, 240, 386, 2, 0x3A2A1E);
+        poly({pt(240, 364 + flick), pt(248, 380), pt(240, 390), pt(232, 380)}, 0xF6A23C);
+        poly({pt(240, 372 + flick), pt(244, 382), pt(240, 388), pt(236, 382)}, 0xFFF1B0);
+        poly({pt(240, 436), pt(222, 428), pt(204, 436), pt(222, 444)}, 0x2E7A44);
+        poly({pt(240, 436), pt(258, 428), pt(276, 436), pt(258, 444)}, 0x2E7A44);
+        circle(236, 434, 4, 0xC8102E);
+        circle(244, 434, 4, 0xC8102E);
+        circle(240, 440, 4, 0xC8102E);
+
+        constexpr int glints[][2] = {{62, 250}, {214, 138}, {270, 150}, {96, 300}};
+        for (int i = 0; i < 4; i++) {
+            const int phase = (int)((now_ms / 250 + i * 3) % 8);
+            if (phase < 4) sparkle(glints[i][0], glints[i][1], 3 + phase, CHRISTMAS_SNOW);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_PRESENTS) {
+        // Gold and snow confetti drifting above the clock.
+        for (int i = 0; i < 16; i++) {
+            const int x = 64 + (i * 71) % 352;
+            const int y = 34 + (int)((now_ms / 140 + i * 23) % 118);
+            if (i % 3 == 0) {
+                line(x, y, x + 4, y + 4, 2, 0xF2C25B);
+            } else {
+                circle(x, y, i % 2 ? 2 : 1, i % 2 ? 0xFFF3E0 : 0xF2C25B);
+            }
+        }
+        // Two swags of twinkling fairy lights hang from a glowing velvet bow.
+        constexpr uint32_t kBulbs[] = {0xE5484D, 0xFFD58D, 0x5BBF7A, 0x6CB6FF};
+        constexpr int SWAG = 8;
+        for (int side = -1; side <= 1; side += 2) {
+            const int x0 = 240 + side * 22, y0 = 96, x1 = 240 + side * 172, y1 = 130;
+            const auto at = [&](int i) {
+                return pt(x0 + (x1 - x0) * i / SWAG, y0 + (y1 - y0) * i / SWAG + 88 * i * (SWAG - i) / (SWAG * SWAG));
+            };
+            for (int i = 1; i <= SWAG; i++) {
+                const lv_point_t a = at(i - 1), b = at(i);
+                line(a.x, a.y, b.x, b.y, 2, 0x6B4A2A);
+            }
+            for (int i = 1; i <= SWAG; i++) {
+                const lv_point_t p = at(i);
+                const uint32_t color = kBulbs[(i + (side > 0 ? 2 : 0)) % 4];
+                const bool lit = (now_ms / 450 + i * 3 + (side > 0 ? 5 : 0)) % 6 != 0;
+                if (lit) circle_alpha(p.x, p.y + 4, 8, color, 0.3f);
+                circle(p.x, p.y + 4, 4, lit ? color : 0x5A3A3A);
+            }
+        }
+        constexpr uint32_t velvet = 0xD21F3C, shade = 0x8E0B22;
+        for (int side = -1; side <= 1; side += 2) {
+            const auto m = [&](int x, int y) { return pt(240 + side * (x - 240), y); };
+            poly({m(236, 88), m(194, 62), m(186, 84), m(196, 108)}, velvet);
+            poly({m(234, 88), m(204, 72), m(200, 86), m(206, 100)}, shade);
+            poly({m(234, 94), m(212, 140), m(224, 144), m(240, 98)}, velvet);
+        }
+        circle(240, 92, 11, shade);
+        circle(240, 92, 8, velvet);
+        constexpr int bow_lights[][2] = {{204, 74}, {196, 90}, {210, 98}, {276, 74},
+                                         {284, 90}, {270, 98}, {220, 126}, {260, 126}};
+        for (int i = 0; i < 8; i++) {
+            const bool lit = (now_ms / 600 + i) % 4 != 0;
+            circle_alpha(bow_lights[i][0], bow_lights[i][1], 6, 0xFFD58D, lit ? 0.45f : 0.15f);
+            circle(bow_lights[i][0], bow_lights[i][1], 2, lit ? 0xFFF3C4 : 0xC9A060);
+        }
+
+        // A stack of wrapped presents on fir sprigs with baubles, below the date.
+        sprig(92, 352, 176, 436, 0x1E4A2E, 0x4C8752);
+        sprig(388, 352, 304, 436, 0x1E4A2E, 0x4C8752);
+        const auto bauble = [&](int x, int y, int r, uint32_t color) {
+            circle(x, y, r, color);
+            circle(x - r / 3, y - r / 3, LV_MAX(2, r / 4), 0xFFF3E0);
+        };
+        bauble(126, 392, 10, 0xF2C25B);
+        bauble(354, 392, 10, 0xE5484D);
+        bauble(146, 414, 7, 0x5BBF7A);
+        bauble(334, 414, 7, 0xF2C25B);
+        // pattern: 0 plain, 1 polka dots, 2 stripes; `trim` colors the lid and the pattern.
+        const auto gift = [&](int x, int y, int w, int h, uint32_t body, uint32_t trim, uint32_t ribbon, int pattern) {
+            rect(x, y + 6, w, h - 6, 3, body);
+            if (pattern == 1) {
+                for (int dy = y + 14, row = 0; dy < y + h - 3; dy += 8, row++) {
+                    for (int dx = x + 5 + (row % 2) * 5; dx < x + w - 3; dx += 10) circle(dx, dy, 2, trim);
+                }
+            } else if (pattern == 2) {
+                for (int sx = x + 6; sx < x + w - 3; sx += 10) line(sx, y + 9, sx, y + h - 2, 3, trim);
+            }
+            rect(x - 3, y, w + 6, 9, 2, trim);
+            rect(x + w / 2 - 3, y, 6, h, 0, ribbon);
+            rect(x, y + 6 + (h - 6) / 2 - 2, w, 5, 0, ribbon);
+            const int cx = x + w / 2;
+            poly({pt(cx, y), pt(cx - 13, y - 9), pt(cx - 11, y + 3)}, ribbon);
+            poly({pt(cx, y), pt(cx + 13, y - 9), pt(cx + 11, y + 3)}, ribbon);
+            circle(cx, y, 3, ribbon);
+        };
+        gift(157, 410, 52, 32, 0xD9A441, 0xF2C25B, 0xC8102E, 0);
+        gift(213, 404, 54, 38, 0x1E7A4E, 0x2E9A62, 0xFFF3E0, 2);
+        gift(271, 410, 52, 32, 0xE58FB0, 0xF6B8CE, 0x1F2A5C, 0);
+        gift(186, 376, 50, 30, 0xC8102E, 0xF6D7A8, 0xF2C25B, 1);
+        gift(242, 378, 52, 28, 0xD9DCE3, 0xB9BEC9, 0x2E9A62, 2);
+        constexpr int glints[][2] = {{108, 356}, {372, 356}, {306, 386}, {170, 388}};
+        for (int i = 0; i < 4; i++) {
+            const int phase = (int)((now_ms / 260 + i * 3) % 8);
+            if (phase < 4) sparkle(glints[i][0], glints[i][1], 3 + phase, 0xFFF3E0);
+        }
+        return;
+    }
+
+    if (face == CLOCK_FACE_BOKEH) {
+        struct Bokeh { int x, y, r; uint32_t color; };
+        constexpr Bokeh lights[] = {
+            {57, 62, 15, 0xF2A62D}, {139, 54, 10, 0xED3F58}, {227, 67, 14, 0x27C99B}, {348, 60, 17, 0x3B92EA},
+            {421, 111, 12, 0xEF4D53}, {63, 154, 11, 0x29BADD}, {412, 202, 16, 0xD52E58}, {53, 259, 16, 0xE7484B},
+            {425, 294, 12, 0xD344A6}, {72, 354, 13, 0x36C9A0}, {153, 413, 16, 0xE9A02E}, {239, 427, 11, 0xF4EAD0},
+            {329, 412, 15, 0x27B9D2}, {411, 371, 16, 0xF06037}, {113, 104, 8, 0xD94FA8}, {375, 102, 9, 0x29C9A1},
+            {102, 293, 8, 0xE5C044}, {376, 264, 9, 0x53A4F4}, {187, 348, 7, 0xE33E51}, {298, 104, 7, 0xF2A62D},
+        };
+        for (int i = 0; i < (int)(sizeof(lights) / sizeof(lights[0])); i++) {
+            const Bokeh &light = lights[i];
+            const int r = light.r + (int)lroundf(1.5f * sinf((float)now_ms / 1400.0f + i * 1.7f));
+            // Soft halo, body and a small specular highlight give each out-of-focus light its glow.
+            circle_alpha(light.x, light.y, r + 10, light.color, 0.12f);
+            circle_alpha(light.x, light.y, r + 4, light.color, 0.28f);
+            circle_alpha(light.x, light.y, r, light.color, 0.78f);
+            circle_alpha(light.x - r / 4, light.y - r / 4, LV_MAX(2, r / 5), 0xFFF2DB, 0.58f);
+        }
+        return;
+    }
 
     if (face == CLOCK_FACE_GINGERBREAD) {
         arc(240, 240, 214, 2, 0, 360, 0xE8BFA9, false);
@@ -1615,13 +1827,16 @@ void paint_extra(lv_layer_t *ctx, const lv_area_t &box, ClockFace face, lv_opa_t
     lv_draw_rect_dsc_t rect;
     lv_draw_rect_dsc_init(&rect);
     rect.bg_opa = opa;
-    const auto circle = [&](int x, int y, int r, uint32_t color) {
+    // `alpha` is a 0..1 fraction of the face's current opacity.
+    const auto circle_alpha = [&](int x, int y, int r, uint32_t color, float alpha) {
         rect.radius = LV_RADIUS_CIRCLE;
         rect.bg_color = lv_color_hex(color);
+        rect.bg_opa = scale_opa(opa, to_opa(alpha));
         const lv_area_t area = {(lv_coord_t)(box.x1 + x - r), (lv_coord_t)(box.y1 + y - r),
                                 (lv_coord_t)(box.x1 + x + r), (lv_coord_t)(box.y1 + y + r)};
         lv_draw_rect(ctx, &rect, &area);
     };
+    const auto circle = [&](int x, int y, int r, uint32_t color) { circle_alpha(x, y, r, color, 1.0f); };
     lv_draw_line_dsc_t stroke;
     lv_draw_line_dsc_init(&stroke);
     stroke.opa = opa;
@@ -1666,11 +1881,12 @@ void paint_extra(lv_layer_t *ctx, const lv_area_t &box, ClockFace face, lv_opa_t
         const auto box_rect = [&](int x, int y, int w, int h, int radius, uint32_t color) {
             rect.radius = radius;
             rect.bg_color = lv_color_hex(color);
+            rect.bg_opa = opa;
             const lv_area_t area = {(lv_coord_t)(box.x1 + x), (lv_coord_t)(box.y1 + y),
                                     (lv_coord_t)(box.x1 + x + w - 1), (lv_coord_t)(box.y1 + y + h - 1)};
             lv_draw_rect(ctx, &rect, &area);
         };
-        draw_festive_face(face, now_ms, second, circle, line, poly, box_rect, arc);
+        draw_festive_face(face, now_ms, second, circle, circle_alpha, line, poly, box_rect, arc);
         return;
     }
 
@@ -2027,7 +2243,7 @@ lv_color_t screensaver_color(uint32_t elapsed_ms)
     float blend = (float)(phase_ms % SCREENSAVER_COLOR_SEGMENT_MS) / SCREENSAVER_COLOR_SEGMENT_MS;
     blend = blend * blend * (3.0f - 2.0f * blend);
     return lv_color_mix(lv_color_hex(kTimerColors[color_index]),
-                        lv_color_hex(kTimerColors[(color_index + 1) % BRUSH_MAX_TIMERS]),
+                        lv_color_hex(kTimerColors[(color_index + 1) % BRUSH_TIMER_COLOR_COUNT]),
                         (lv_opa_t)(LV_OPA_COVER - to_opa(blend)));
 }
 
@@ -2580,7 +2796,7 @@ void update_smiley(Card &c, uint32_t now_ms)
 void update_card_content(Card &c, int index, uint32_t now_ms, bool count_up)
 {
     const brush_timer_t &t = s_core->timers[index];
-    const uint32_t color = card_color(kTimerColors[t.color % BRUSH_MAX_TIMERS]);
+    const uint32_t color = card_color(kTimerColors[t.palette % BRUSH_TIMER_COLOR_COUNT]);
     const bool oralb = t.source == BRUSH_SRC_ORALB;
     const bool pressure_high = oralb && t.pressure_high;
     const bool smiley = t.state == BT_DONE || t.finishing;
@@ -2774,6 +2990,9 @@ const char *face_name(ClockFace face, const brush_strings_t *t)
     case CLOCK_FACE_SNOWMEN: return t->snowmen;
     case CLOCK_FACE_RUSTIC: return t->rustic;
     case CLOCK_FACE_CAROL: return t->carol;
+    case CLOCK_FACE_ORNAMENTS: return t->ornaments;
+    case CLOCK_FACE_PRESENTS: return t->presents;
+    case CLOCK_FACE_BOKEH: return t->bokeh_lights;
     default: return t->classic;
     }
 }
@@ -2787,32 +3006,57 @@ void theme_button_enabled(lv_obj_t *button, bool enabled)
     }
 }
 
+int theme_chip_filter(int chip) { return chip == 0 ? BRUSH_GROUP_ALL : chip - 1; }
+
 void refresh_themes()
 {
     const brush_strings_t *t = brush_strings(s_set_values.lang);
-    lv_label_set_text_fmt(s_themes_title, "%s %d/%d", t->themes, s_theme_page + 1,
-                          (BRUSH_FACE_COUNT + THEME_ROWS - 1) / THEME_ROWS);
-    lv_label_set_text(s_themes_hint, t->theme_hint);
+    int visible[BRUSH_FACE_COUNT];
+    const int count = brush_faces_filter(&s_set_values.faces, s_theme_filter, visible);
+    const int pages = LV_MAX(1, (count + THEME_ROWS - 1) / THEME_ROWS);
+    if (s_theme_page >= pages) {
+        s_theme_page = pages - 1;
+    }
+    lv_label_set_text_fmt(s_themes_title, "%s %d/%d", t->themes, s_theme_page + 1, pages);
     lv_label_set_text(s_themes_done, t->ok);
     theme_button_enabled(s_themes_prev, s_theme_page > 0);
-    theme_button_enabled(s_themes_next, (s_theme_page + 1) * THEME_ROWS < BRUSH_FACE_COUNT);
+    theme_button_enabled(s_themes_next, s_theme_page + 1 < pages);
+    for (int chip = 0; chip < THEME_FILTERS; chip++) {
+        const int filter = theme_chip_filter(chip);
+        lv_label_set_text(s_theme_chip_labels[chip], filter == BRUSH_GROUP_ALL ? t->all_themes : t->groups[filter]);
+        lv_obj_set_style_bg_color(s_theme_chips[chip],
+            lv_color_hex(filter == s_theme_filter ? 0x2C5F8A : COLOR_SURFACE), 0);
+    }
+    const bool grouped = s_theme_filter != BRUSH_GROUP_ALL;
+    set_visible(s_theme_group_button, grouped);
+    if (grouped) {
+        const bool all_on = brush_faces_group_enabled(&s_set_values.faces, s_theme_filter);
+        lv_label_set_text(s_theme_group_label, all_on ? t->disable_all : t->enable_all);
+        brush_faces_t probe = s_set_values.faces;
+        theme_button_enabled(s_theme_group_button, brush_faces_set_group(&probe, s_theme_filter, !all_on));
+    }
     const int enabled_count = brush_faces_enabled_count(&s_set_values.faces);
     for (int row = 0; row < THEME_ROWS; row++) {
         ThemeRow &view = s_theme_rows[row];
-        const int position = s_theme_page * THEME_ROWS + row;
+        const int index = s_theme_page * THEME_ROWS + row;
         for (lv_obj_t *button : view.buttons) {
-            set_visible(button, position < BRUSH_FACE_COUNT);
+            set_visible(button, index < count);
         }
-        if (position >= BRUSH_FACE_COUNT) {
+        if (index >= count) {
             continue;
         }
+        const int position = visible[index];
         const brush_face_entry_t &entry = s_set_values.faces.entries[position];
         lv_label_set_text(view.name, face_name(static_cast<ClockFace>(entry.id), t));
+        // The group is shown under the name only in the unfiltered list.
+        set_visible(view.group, !grouped);
+        lv_label_set_text(view.group, t->groups[brush_face_group(entry.id)]);
+        lv_obj_align(view.name, LV_ALIGN_CENTER, 0, grouped ? 0 : -8);
         lv_label_set_text(view.enabled, entry.enabled ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
         theme_button_enabled(view.buttons[0], entry.enabled);
         theme_button_enabled(view.buttons[1], !entry.enabled || enabled_count > 1);
-        theme_button_enabled(view.buttons[2], position > 0);
-        theme_button_enabled(view.buttons[3], position < BRUSH_FACE_COUNT - 1);
+        theme_button_enabled(view.buttons[2], index > 0);
+        theme_button_enabled(view.buttons[3], index < count - 1);
         lv_obj_set_style_bg_color(view.buttons[0],
             lv_color_hex(entry.id == s_set_values.clock_face ? 0x1F8A4C : COLOR_SURFACE), 0);
     }
@@ -2837,7 +3081,8 @@ enum SettingsAction : intptr_t {
     TOGGLE_FLAGS, TOGGLE_DURATION, TOGGLE_LANG, EDIT_DATE, DATE_DAY_UP, DATE_DAY_DOWN, DATE_MONTH_UP, DATE_MONTH_DOWN,
     DATE_YEAR_UP, DATE_YEAR_DOWN, DATE_BACK, DONE,
     THEME_ROW_BASE, THEME_ROW_END = THEME_ROW_BASE + THEME_ROWS * 4,
-    THEME_PREV, THEME_NEXT, THEME_BACK,
+    THEME_FILTER_BASE, THEME_FILTER_END = THEME_FILTER_BASE + THEME_FILTERS,
+    THEME_GROUP_TOGGLE, THEME_PREV, THEME_NEXT, THEME_BACK,
 };
 
 int days_in_month(int year, int month)
@@ -2885,10 +3130,13 @@ void settings_event_cb(lv_event_t *e)
     if (action >= THEME_ROW_BASE && action < THEME_ROW_END) {
         const int row = (action - THEME_ROW_BASE) / 4;
         const int control = (action - THEME_ROW_BASE) % 4;
-        const int position = s_theme_page * THEME_ROWS + row;
-        if (position >= BRUSH_FACE_COUNT) {
+        int visible[BRUSH_FACE_COUNT];
+        const int count = brush_faces_filter(&s_set_values.faces, s_theme_filter, visible);
+        const int index = s_theme_page * THEME_ROWS + row;
+        if (index >= count) {
             return;
         }
+        const int position = visible[index];
         const uint8_t id = s_set_values.faces.entries[position].id;
         if (control == 0) {
             s_set_values.clock_face = static_cast<ClockFace>(id);
@@ -2898,13 +3146,32 @@ void settings_event_cb(lv_event_t *e)
                 s_set_values.clock_face = static_cast<ClockFace>(
                     brush_faces_next(&s_set_values.faces, s_set_values.clock_face, true));
             }
-        } else if (brush_faces_move(&s_set_values.faces, position, control == 2)) {
-            s_theme_page = (position + (control == 2 ? -1 : 1)) / THEME_ROWS;
+        } else {
+            // Moves past the neighbour in the visible (possibly filtered) list.
+            const int other = index + (control == 2 ? -1 : 1);
+            if (other >= 0 && other < count && brush_faces_swap(&s_set_values.faces, position, visible[other])) {
+                s_theme_page = other / THEME_ROWS;
+            }
         }
         refresh_themes();
         return;
     }
+    if (action >= THEME_FILTER_BASE && action < THEME_FILTER_END) {
+        s_theme_filter = theme_chip_filter(action - THEME_FILTER_BASE);
+        s_theme_page = 0;
+        refresh_themes();
+        return;
+    }
     switch (action) {
+    case THEME_GROUP_TOGGLE:
+        brush_faces_set_group(&s_set_values.faces, s_theme_filter,
+                              !brush_faces_group_enabled(&s_set_values.faces, s_theme_filter));
+        if (!brush_faces_is_enabled(&s_set_values.faces, s_set_values.clock_face)) {
+            s_set_values.clock_face = static_cast<ClockFace>(
+                brush_faces_next(&s_set_values.faces, s_set_values.clock_face, true));
+        }
+        refresh_themes();
+        return;
     case THEME_PREV: s_theme_page--; refresh_themes(); return;
     case THEME_NEXT: s_theme_page++; refresh_themes(); return;
     case THEME_BACK: refresh_settings(); show_screen(s_settings_scr); return;
@@ -2977,6 +3244,7 @@ void settings_event_cb(lv_event_t *e)
     }
     case TOGGLE_FACE:
         s_theme_page = 0;
+        s_theme_filter = BRUSH_GROUP_ALL;
         refresh_themes();
         show_screen(s_themes_scr);
         return;
@@ -3182,24 +3450,39 @@ void build_settings()
     lv_obj_set_scrollable(s_themes_scr, false);
     s_themes_title = make_label(s_themes_scr, &tb_font_20, COLOR_MUTED, "");
     lv_obj_align(s_themes_title, LV_ALIGN_TOP_MID, 0, 48);
-    s_themes_hint = make_label(s_themes_scr, &tb_font_14, COLOR_MUTED, "");
-    lv_obj_set_width(s_themes_hint, 340);
-    lv_obj_align(s_themes_hint, LV_ALIGN_TOP_MID, 0, 94);
+    // Group filter chips; mirrored by THEME_BUTTONS in preview/sim.js.
+    for (int chip = 0; chip < THEME_FILTERS; chip++) {
+        lv_obj_t *button = make_button(s_themes_scr, 84, 36, COLOR_SURFACE,
+            static_cast<SettingsAction>(THEME_FILTER_BASE + chip), false);
+        lv_obj_set_pos(button, 63 + chip * 90, 86);
+        s_theme_chips[chip] = button;
+        s_theme_chip_labels[chip] = make_label(button, &tb_font_14, COLOR_TEXT, "");
+        lv_obj_center(s_theme_chip_labels[chip]);
+    }
     for (int row = 0; row < THEME_ROWS; row++) {
         ThemeRow &view = s_theme_rows[row];
         for (int control = 0; control < 4; control++) {
             lv_obj_t *button = make_button(s_themes_scr, control == 0 ? 160 : 44, 44, COLOR_SURFACE,
                 static_cast<SettingsAction>(THEME_ROW_BASE + row * 4 + control), false);
-            lv_obj_set_pos(button, control == 0 ? 73 : 241 + (control - 1) * 52, 140 + row * 66);
+            lv_obj_set_pos(button, control == 0 ? 73 : 241 + (control - 1) * 52, 140 + row * 60);
             lv_obj_set_style_opa(button, LV_OPA_40, LV_STATE_DISABLED);
             view.buttons[control] = button;
             lv_obj_t *label = make_label(button, &tb_font_14, COLOR_TEXT,
                 control == 2 ? LV_SYMBOL_UP : control == 3 ? LV_SYMBOL_DOWN : "");
             lv_obj_center(label);
-            if (control == 0) view.name = label;
+            if (control == 0) {
+                view.name = label;
+                view.group = make_label(button, &tb_font_14, COLOR_MUTED, "");
+                lv_obj_align(view.group, LV_ALIGN_CENTER, 0, 10);
+            }
             if (control == 1) view.enabled = label;
         }
     }
+    s_theme_group_button = make_button(s_themes_scr, 180, 36, COLOR_SURFACE, THEME_GROUP_TOGGLE, false);
+    lv_obj_set_pos(s_theme_group_button, 150, 322);
+    lv_obj_set_style_opa(s_theme_group_button, LV_OPA_40, LV_STATE_DISABLED);
+    s_theme_group_label = make_label(s_theme_group_button, &tb_font_14, COLOR_TEXT, "");
+    lv_obj_center(s_theme_group_label);
     s_themes_prev = make_button(s_themes_scr, 52, 44, COLOR_SURFACE, THEME_PREV, false);
     lv_obj_set_pos(s_themes_prev, 117, 366);
     lv_obj_center(make_label(s_themes_prev, &tb_font_20, COLOR_TEXT, LV_SYMBOL_LEFT));
@@ -3261,7 +3544,10 @@ ClockFace countdown_face(ClockFace face)
     case CLOCK_FACE_SNOWMAN:
     case CLOCK_FACE_SNOWMEN:
     case CLOCK_FACE_RUSTIC:
-    case CLOCK_FACE_CAROL: return face;
+    case CLOCK_FACE_CAROL:
+    case CLOCK_FACE_ORNAMENTS:
+    case CLOCK_FACE_PRESENTS:
+    case CLOCK_FACE_BOKEH: return face;
     default: return CLOCK_FACE_CHRISTMAS;
     }
 }

@@ -73,6 +73,14 @@ birthday flags:
 - **Christmas Carol / Julesang** — a sheet-music dial with minute ticks and Roman numerals, staves,
   red quavers, a red treble clef and a pine sprig with baubles and a pinecone; **Playfair Display**
   font.
+- **Tree Ornaments / Julekugler** — fir boughs with twinkling warm lights, hung with a playful mix of
+  decorations: baubles, gold and silver bells, a padded heart, a red paper star, a candy cane and a
+  flickering candle on holly; **Berkshire Swash** font.
+- **Presents / Gaver** — a deep burgundy dial with a glowing velvet bow, swags of twinkling fairy
+  lights, drifting gold confetti and a stack of striped, dotted and ribboned gifts on fir sprigs;
+  rounded **Fredoka** font.
+- **Bokeh Lights / Slørede julelys** — softly glowing, out-of-focus colorful lights against a deep
+  winter-night background; elegant **Playfair Display** font.
 
 These full-scene Christmas faces hide the standalone birthday flags, even on a listed birthday.
 The birthday faces have small Danish flags built into their cake scene instead of flags above the
@@ -82,6 +90,13 @@ default Christmas countdown. Custom fonts can still be switched off.
 
 Existing saved theme IDs, order, enabled states and selection are preserved when upgrading;
 new faces are appended to the list enabled.
+
+Themes belong to a group — **Everyday / Hverdag** (Classic, Synthwave, Flower Power, 90s),
+**Christmas / Jul** (all Christmas faces) or **Birthday / Fødselsdag** (Space Party, Fairytale
+Party). On the device's theme screen and on the web page, the group is shown under each theme name,
+filter chips narrow the list to one group, and **Enable all / Disable all** switches a whole group
+on or off for swiping (it refuses to disable the last enabled themes). Moving a theme up or down in a
+filtered list swaps it with its neighbour in that group.
 
 | Gingerbread Village | Santa's Sleigh | Christmas Tree |
 | :---: | :---: | :---: |
@@ -98,6 +113,10 @@ new faces are appended to the list enabled.
 | Jolly Snowman | Snowman Trio | Rustic Wood | Christmas Carol |
 | :---: | :---: | :---: | :---: |
 | ![Jolly Snowman preview](docs/screens/da/34-snowman.png) | ![Snowman Trio preview](docs/screens/da/35-snowmen.png) | ![Rustic Wood preview](docs/screens/da/36-rustic.png) | ![Christmas Carol preview](docs/screens/da/37-carol.png) |
+
+| Tree Ornaments | Presents | Bokeh Lights |
+| :---: | :---: | :---: |
+| ![Tree Ornaments preview](docs/screens/da/38-ornaments.svg) | ![Presents preview](docs/screens/da/39-presents.svg) | ![Bokeh Lights preview](docs/screens/da/40-bokeh-lights.svg) |
 
 ### Long-idle screensaver
 
@@ -534,11 +553,11 @@ npx lv_font_conv@1.5.2 --no-compress --no-prefilter --bpp 4 --size 20 \
   --format lvgl --force-fast-kern-format --lv-include lvgl.h -o tb_font_20.c
 ```
 
-The festive faces use **Berkshire Swash** (Christmas and Woven Heart),
+The festive faces use **Berkshire Swash** (Christmas, Woven Heart and Tree Ornaments),
 **Cinzel Decorative** Bold (Reindeer, Santa's Sleigh and Fairytale Party) and **Fredoka** (Candy Cane,
-Gingerbread Village, Christmas Tree, Snowy Tree and Space Party) for the idle clock and the date;
+Gingerbread Village, Christmas Tree, Snowy Tree, Space Party and Presents) for the idle clock and the date;
 the card-inspired faces use **Mountains of Christmas** Bold (Jolly Snowman), **Kalam** Bold (Snowman
-Trio), **Alfa Slab One** (Rustic Wood) and **Playfair Display** ExtraBold (Christmas Carol);
+Trio), **Alfa Slab One** (Rustic Wood) and **Playfair Display** ExtraBold (Christmas Carol and Bokeh Lights);
 the countdown uses the matching face's font, and the small hint stays in Montserrat for legibility.
 The clock fonts contain only `0-9` and `:`, sized so the widest time clears the settings gear
 (`preview/fonts.html` compares other candidates). Regenerate from the Fontsource WOFF files

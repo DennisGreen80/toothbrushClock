@@ -447,7 +447,7 @@ void publish_web_state(uint32_t now_ms)
     snap.timer_count = s_core.count;
     for (int i = 0; i < s_core.count; i++) {
         const brush_timer_t &t = s_core.timers[i];
-        snap.timers[i] = {brush_elapsed_ms(&s_core, i, now_ms), (uint8_t)t.state, t.color, t.source,
+        snap.timers[i] = {brush_elapsed_ms(&s_core, i, now_ms), (uint8_t)t.state, t.palette, t.source,
                           brush_is_paused(&s_core, i), t.finishing, t.pressure_high};
     }
     snap.shower_visible = brush_shower_visible(&s_shower, now_ms);
@@ -629,6 +629,7 @@ void setup()
 
     brush_cfg_t cfg = {s_settings.duration_s * 1000u, 0, AUTO_CLEAR_MS, FINISH_HOLD_MS}; // marks: quarters
     brush_init(&s_core, &cfg);
+    brush_seed_colors(&s_core, esp_random());
 
     init_lvgl();
     brush_shower_init(&s_shower);

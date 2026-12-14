@@ -40,6 +40,10 @@
   .theme.disabled .thumb, .theme.disabled .name { opacity: .4; }
   .theme .thumb svg { width: 64px; height: 64px; display: block; }
   .theme button { padding: 4px 10px; }
+  .theme .group { color: var(--muted); font-size: 12px; }
+  .theme-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .theme-filters button.active { background: #2c5f8a; border-color: #2c5f8a; }
+  .theme-filters .group-toggle { margin-left: auto; }
   .birthday { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
   .birthday input { width: 70px; }
   .actions { position: sticky; bottom: 0; background: #0d0d0f; padding: 16px 0; display: flex; gap: 12px; align-items: center; }
@@ -79,6 +83,7 @@
 
   <h2 data-t="themes"></h2>
   <p class="hint" data-t="themesHint"></p>
+  <div class="theme-filters" id="theme-filters"></div>
   <div class="themes" id="themes"></div>
 
   <div class="actions">
@@ -101,7 +106,7 @@ function load(src, fallback) {
 load('sim.js', '../preview/sim.js');
 
 function main() {
-const { BrushCore, ShowerTracker, renderSVG, CLOCK_FACES, LANGS, faceName, strings } = window.BrushSim;
+const { BrushCore, ShowerTracker, renderSVG, CLOCK_FACES, LANGS, FACE_GROUPS, faceGroup, faceName, strings } = window.BrushSim;
 
 // ---- Page text (follows the device language) -------------------------------------------------
 const TEXT = {
@@ -345,10 +350,45 @@ function thumbnail(id) {
   return thumbs[id];
 }
 
+let themeFilter = 'all';
+const groupOf = id => faceGroup(CLOCK_FACES[id]);
+
+function renderThemeFilters() {
+  const txt = strings(lang);
+  const bar = document.getElementById('theme-filters');
+  const chips = ['all', ...FACE_GROUPS].map(filter => {
+    const b = button(filter === 'all' ? txt.allThemes : txt.groups[filter], () => {
+      themeFilter = filter; renderThemes();
+    });
+    b.classList.toggle('active', filter === themeFilter);
+    return b;
+  });
+  if (themeFilter !== 'all') {
+    const inGroup = form.faces.filter(([id]) => groupOf(id) === themeFilter);
+    const allOn = inGroup.every(([, enabled]) => enabled);
+    // Disabling a group must leave at least one theme enabled elsewhere.
+    const othersOn = form.faces.some(([id, enabled]) => enabled && groupOf(id) !== themeFilter);
+    const toggle = button(allOn ? txt.disableAll : txt.enableAll, () => {
+      for (const face of inGroup) face[1] = allOn ? 0 : 1;
+      if (!form.faces.some(([id, enabled]) => enabled && id === form.face)) {
+        form.face = (form.faces.find(f => f[1]) || form.faces[0])[0];
+      }
+      markDirty(); renderThemes();
+    }, allOn && !othersOn);
+    toggle.classList.add('group-toggle');
+    chips.push(toggle);
+  }
+  bar.replaceChildren(...chips);
+}
+
 function renderThemes() {
   const txt = strings(lang);
+  renderThemeFilters();
+  const visible = form.faces.flatMap((face, position) =>
+    themeFilter === 'all' || groupOf(face[0]) === themeFilter ? [position] : []);
   const list = document.getElementById('themes');
-  list.replaceChildren(...form.faces.map(([id, enabled], position) => {
+  list.replaceChildren(...visible.map((position, index) => {
+    const [id, enabled] = form.faces[position];
     const row = document.createElement('div');
     row.className = 'theme' + (id === form.face ? ' selected' : '') + (enabled ? '' : ' disabled');
     const thumb = document.createElement('div');
@@ -359,6 +399,10 @@ function renderThemes() {
     const name = document.createElement('div');
     name.className = 'name';
     name.textContent = faceName(CLOCK_FACES[id], txt);
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.textContent = txt.groups[groupOf(id)];
+    name.append(group);
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.checked = !!enabled;
@@ -369,8 +413,9 @@ function renderThemes() {
       markDirty(); renderThemes();
     };
     const use = button(t('use'), () => select(position), id === form.face || !enabled);
-    const up = button(t('up'), () => move(position, -1), position === 0);
-    const down = button(t('down'), () => move(position, 1), position === form.faces.length - 1);
+    // Up/down swap with the neighbour in the visible (possibly filtered) list.
+    const up = button(t('up'), () => swap(position, visible[index - 1]), index === 0);
+    const down = button(t('down'), () => swap(position, visible[index + 1]), index === visible.length - 1);
     row.append(thumb, name, toggle, use, up, down);
     return row;
   }));
@@ -392,8 +437,7 @@ function select(position) {
   markDirty(); renderThemes();
 }
 
-function move(position, by) {
-  const other = position + by;
+function swap(position, other) {
   [form.faces[position], form.faces[other]] = [form.faces[other], form.faces[position]];
   markDirty(); renderThemes();
 }

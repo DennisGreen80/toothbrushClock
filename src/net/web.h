@@ -15,7 +15,7 @@
 struct WebTimer {
     uint32_t elapsed_ms;
     uint8_t state; // brush_state_t
-    uint8_t color, source;
+    uint8_t color, source; // color is a timer palette index
     bool paused, finishing, pressure_high;
 };
 
