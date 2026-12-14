@@ -359,6 +359,15 @@ If the upload doesn't start automatically, hold **BOOT**, tap **RESET**, release
 Settings saved by the earlier Arduino firmware are kept (same NVS partition, namespace and keys).
 It is a regular ESP-IDF project, so `idf.py set-target esp32s3` + `idf.py build flash monitor` works too.
 
+#### Version number
+
+The firmware version, e.g. **1.1.202612141644**, is shown at the bottom of the Settings screen and
+in the boot log. Edit `version.txt` to set the first two numbers (`<major>.<minor>`, e.g. `1.1`);
+`scripts/gen_version.py` appends the local build time (`YYYYMMDDHHMM`) into the git-ignored
+`src/build_version.h`. PlatformIO runs it before every build, and only `src/app_version.cpp`
+recompiles when the time changes. With `idf.py` the time is refreshed when CMake configures, e.g.
+`idf.py reconfigure build`.
+
 #### Running `pio` with only the pioarduino VS Code extension
 
 The extension brings its own copy of the CLI but doesn't put it on `PATH`, so a plain PowerShell
@@ -480,6 +489,8 @@ sdkconfig.defaults        ESP32-S3, 16 MB flash, 8 MB octal PSRAM, NimBLE, Wi-Fi
 partitions.csv            NVS + two 6 MB app slots for OTA (ota_0/ota_1) + otadata
 scripts/ota_upload.py     PlatformIO upload over Wi-Fi (reads OTA_TOKEN from src/wifi_config.h)
 scripts/gen_web_assets.py web page + sim.js + fonts -> src/net/web_assets.cpp (runs during builds)
+scripts/gen_version.py    version.txt + build time -> src/build_version.h (runs during builds)
+version.txt               <major>.<minor> of the firmware version shown in Settings
 main/                     ESP-IDF component that builds src/ (CMakeLists, idf_component.yml
                           with the LVGL and mDNS dependencies, Kconfig "Toothbrush timer" menu)
 lib/brush_core/           platform-independent logic (unit tested; also an ESP-IDF component)

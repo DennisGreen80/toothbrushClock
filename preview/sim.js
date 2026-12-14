@@ -2174,6 +2174,8 @@
       else if (b.id === 'lang') s += text(cx, cy, 20, COLOR_TEXT, txt.language);
       else s += text(cx, cy, 20, '#FFFFFF', txt.ok);
     }
+    // Firmware version under the bottom row (build_settings()); only the device knows its build time.
+    if (st.version) s += text(240, 442 + LINE_H[14] / 2, 14, COLOR_MUTED, `v${st.version}`);
     return s;
   }
 
